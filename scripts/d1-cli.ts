@@ -2,6 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WRANGLER_BIN = fileURLToPath(
+  new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
+);
 
 export function sqlQuote(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return 'NULL';
@@ -53,7 +58,7 @@ export function executeD1Sql(sql: string, opts: D1ExecOptions = {}): string {
   writeFileSync(file, sql, 'utf8');
   try {
     const args = [
-      'wrangler',
+      WRANGLER_BIN,
       'd1',
       'execute',
       dbName,
@@ -61,8 +66,7 @@ export function executeD1Sql(sql: string, opts: D1ExecOptions = {}): string {
       `--file=${file}`,
       '--json',
     ];
-    const cmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    return execFileSync(cmd, args, {
+    return execFileSync(process.execPath, args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
