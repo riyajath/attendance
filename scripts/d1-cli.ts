@@ -82,8 +82,29 @@ export function queryD1Json<T = Record<string, unknown>>(
   sql: string,
   opts: D1ExecOptions = {},
 ): T[] {
-  const raw = executeD1Sql(sql, opts);
-  const parsed = JSON.parse(raw) as Array<{ results?: T[]; success?: boolean }>;
+  const dbName = opts.dbName ?? 'attendance-db';
+  const args = [
+    WRANGLER_BIN,
+    'd1',
+    'execute',
+    dbName,
+    opts.remote ? '--remote' : '--local',
+    `--command=${sql}`,
+    '--json',
+  ];
+  let raw: string;
+  try {
+    raw = execFileSync(process.execPath, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  } catch (err: unknown) {
+    const e = err as { stderr?: string; stdout?: string; message?: string };
+    throw new Error(e.stderr || e.stdout || e.message || 'D1 command failed');
+  }
+  const jsonStart = raw.search(/^\s*\[/m);
+  const payload = jsonStart >= 0 ? raw.slice(jsonStart) : raw;
+  const parsed = JSON.parse(payload) as Array<{ results?: T[]; success?: boolean }>;
   if (!Array.isArray(parsed) || parsed.length === 0) return [];
   return parsed[0].results ?? [];
 }
