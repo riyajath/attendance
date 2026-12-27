@@ -1,5 +1,5 @@
 ---
-scope: Full-history 3-sheet Excel workbook export and offline PARTIAL export (FR-008, WF-006)
+scope: Full-history 4-sheet Excel workbook export and offline PARTIAL export (FR-008, WF-006)
 applies_when: When implementing or testing attendance export layout, formulas, or offline export warnings
 owner_of: FR-008 workbook structure, offline PARTIAL rules, and acceptance criteria
 ---
@@ -12,7 +12,7 @@ owner_of: FR-008 workbook structure, offline PARTIAL rules, and acceptance crite
 - **Verify by:** Automated test and manual check in Excel.
 
 ## Behavior
-A `USER` selects **Export** to download a single 3-sheet workbook containing the entire employee list and attendance history from the go-live date to today. If there are no records, the app states so and creates no file.
+A `USER` selects **Export** to download a single 4-sheet workbook containing the entire employee list and attendance history from the go-live date to today. If there are no records, the app states so and creates no file.
 
 ## Workbook Structure
 - **File names:** Full export `attendance-history-YYYY-MM-DD.xlsx`; offline `PARTIAL` export `attendance-history-YYYY-MM-DD-PARTIAL.xlsx` (local export date).
@@ -25,7 +25,13 @@ A `USER` selects **Export** to download a single 3-sheet workbook containing the
   - One formula column (`COUNTIF`) per status code and `HOLIDAY`.
   - `Working Days Marked` column — defined in [mark-attendance.md](mark-attendance.md#working-days-marked-derived-metric).
   - Final row with column totals and total number of employees, excluding vacant posts.
-- **Sheet 3 — `Status Reference`:**
+- **Sheet 3 — `Day Summary`:**
+  - Title row with the export end date (`DD-MMM-YYYY`, marked `PARTIAL` when offline).
+  - Shows `"Today is Holiday!"` (with affected office names if only some offices) on row 2 when the export end date is a weekend or declared holiday.
+  - Columns: `Code`, `Status`, `Employee Count`.
+  - One formula row (`COUNTIF` referencing the export end date column on `Attendance History`) per status code excluding `HOLIDAY` (including `0` counts), plus `Not Marked` (`COUNTBLANK`), excluding vacant posts and unlisted employees (`"-"`).
+  - Final `TOTAL` row with a `SUM` formula over all displayed rows.
+- **Sheet 4 — `Status Reference`:**
   - Every status code with its full name ([mark-attendance.md](mark-attendance.md#status-codes-canonical-list)), plus `V`, `HOLIDAY`, and blank (`Not Marked`).
 
 ## Offline Behavior

@@ -40,10 +40,11 @@ function colIndexToLetter(index: number): string {
 }
 
 /**
- * Builds the 3-sheet continuous attendance history workbook per FR-008 / ADR-004:
+ * Builds the 4-sheet continuous attendance history workbook per FR-008 / ADR-004:
  * - Sheet 1: `Attendance History`
  * - Sheet 2: `Summary Totals` (using live Excel COUNTIF formulas)
- * - Sheet 3: `Status Reference`
+ * - Sheet 3: `Day Summary` (status-wise employee counts for `toDate` using COUNTIF/COUNTBLANK)
+ * - Sheet 4: `Status Reference`
  */
 export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBook {
   const {
@@ -285,7 +286,88 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
     { wch: 19 },
   ];
 
-  // Sheet 3: Status Reference
+  // Sheet 3: Day Summary (status-wise employee counts for toDate, before Status Reference)
+  const statusNameMap = new Map<string, string>();
+  for (const s of statusTypes) statusNameMap.set(s.code, s.full_name);
+
+  const dayStatuses = summaryStatuses.filter((code) => code !== 'HOLIDAY');
+  const holidayOfficeNames = offices
+    .filter((o) => isDeclaredHoliday(holidays, o.id, toDate))
+    .map((o) => o.name);
+  const isAllHoliday =
+    isWeekend(toDate) || (offices.length > 0 && holidayOfficeNames.length === offices.length);
+  const dayHolidayMessage = isAllHoliday
+    ? 'Today is Holiday!'
+    : holidayOfficeNames.length > 0
+      ? `Today is Holiday! (${holidayOfficeNames.join(', ')})`
+      : null;
+
+  const dayCounts = new Map<string, number>();
+  let dayNotMarked = 0;
+  for (const emp of nonVacantEmployees) {
+    const periods = periodsByEmp.get(emp.employee_code) ?? [];
+    if (!isDateListedInPeriods(periods, toDate)) continue;
+    const recorded = attendanceMap.get(`${emp.employee_code}||${toDate}`);
+    if (recorded) {
+      if (recorded !== 'HOLIDAY') {
+        dayCounts.set(recorded, (dayCounts.get(recorded) ?? 0) + 1);
+      }
+    } else if (!isWeekend(toDate) && !isDeclaredHoliday(holidays, emp.office_id, toDate)) {
+      dayNotMarked++;
+    }
+  }
+
+  const daySummaryRows: (string | number)[][] = [
+    [`Day Summary — ${formatDateDisplay(toDate)}${partial ? ' (PARTIAL — Offline)' : ''}`],
+    dayHolidayMessage ? [dayHolidayMessage] : [],
+    ['Code', 'Status', 'Employee Count'],
+  ];
+
+  let dayGrandTotal = dayNotMarked;
+  for (const code of dayStatuses) {
+    const val = dayCounts.get(code) ?? 0;
+    dayGrandTotal += val;
+    daySummaryRows.push([code, statusNameMap.get(code) ?? code, val]);
+  }
+  daySummaryRows.push(['(blank)', 'Not Marked', dayNotMarked]);
+  daySummaryRows.push(['TOTAL', 'Total (listed employees)', dayGrandTotal]);
+  daySummaryRows.push([]);
+  daySummaryRows.push(['Note: Excludes vacant posts and employees not listed on this date.']);
+
+  const wsDay = XLSX.utils.aoa_to_sheet(daySummaryRows);
+  const empLastRowExcel = empFirstRowExcel + nonVacantEmployees.length - 1;
+  const firstCountRow0 = 3; // 0-based index of first status row (Excel row 4)
+  const notMarkedRow0 = firstCountRow0 + dayStatuses.length;
+  const dayTotalRow0 = notMarkedRow0 + 1;
+
+  if (lastDateCol && nonVacantEmployees.length > 0) {
+    const dayRange = `'Attendance History'!$${lastDateCol}$${empFirstRowExcel}:$${lastDateCol}$${empLastRowExcel}`;
+    for (let s = 0; s < dayStatuses.length; s++) {
+      const code = dayStatuses[s];
+      const cellRef = XLSX.utils.encode_cell({ r: firstCountRow0 + s, c: 2 });
+      wsDay[cellRef] = {
+        t: 'n',
+        f: `COUNTIF(${dayRange},"${code}")`,
+        v: dayCounts.get(code) ?? 0,
+      };
+    }
+    const notMarkedRef = XLSX.utils.encode_cell({ r: notMarkedRow0, c: 2 });
+    wsDay[notMarkedRef] = {
+      t: 'n',
+      f: `COUNTBLANK(${dayRange})`,
+      v: dayNotMarked,
+    };
+  }
+
+  const dayTotalRef = XLSX.utils.encode_cell({ r: dayTotalRow0, c: 2 });
+  wsDay[dayTotalRef] = {
+    t: 'n',
+    f: `SUM(C${firstCountRow0 + 1}:C${notMarkedRow0 + 1})`,
+    v: dayGrandTotal,
+  };
+  wsDay['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 16 }];
+
+  // Sheet 4: Status Reference
   const s3Rows: string[][] = [['Code', 'Full Name', 'Notes']];
   const sortedStatuses = [...statusTypes].sort((a, b) => a.sort_order - b.sort_order);
   for (const s of sortedStatuses) {
@@ -310,6 +392,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws1, 'Attendance History');
   XLSX.utils.book_append_sheet(wb, ws2, 'Summary Totals');
+  XLSX.utils.book_append_sheet(wb, wsDay, 'Day Summary');
   XLSX.utils.book_append_sheet(wb, ws3, 'Status Reference');
   return wb;
 }

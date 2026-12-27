@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getLocalToday, startOfMonth } from '../../shared/date';
+import { getLocalToday, isValidDateStr, isWeekend, startOfMonth } from '../../shared/date';
+import { isDeclaredHoliday } from '../../shared/eligibility';
 import type { ReportResponse } from '../../shared/types';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
@@ -8,6 +9,7 @@ import { db, getMeta } from '../lib/db';
 import { computeLocalReport } from '../lib/reports-local';
 
 type PeriodMode = 'month' | 'all' | 'custom';
+type ReportView = 'employee' | 'day';
 
 export function ReportsPage() {
   const { settings, isOnline } = useAuth();
@@ -15,6 +17,8 @@ export function ReportsPage() {
   const goLiveDate = settings?.go_live_date ?? '2026-01-01';
   const today = useMemo(() => getLocalToday(timezone), [timezone]);
 
+  const [reportView, setReportView] = useState<ReportView>('employee');
+  const [summaryDate, setSummaryDate] = useState(today);
   const [periodMode, setPeriodMode] = useState<PeriodMode>('month');
   const [customFrom, setCustomFrom] = useState(startOfMonth(today));
   const [customTo, setCustomTo] = useState(today);
@@ -26,6 +30,33 @@ export function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const employees = useLiveQuery(() => db.employees.toArray(), [], []);
+  const offices = useLiveQuery(() => db.offices.orderBy('id').toArray(), [], []);
+  const holidays = useLiveQuery(() => db.holidays.toArray(), [], []);
+  const statusTypes = useLiveQuery(() => db.statusTypes.toArray(), [], []);
+  const statusNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of statusTypes) map.set(s.code, s.full_name);
+    return map;
+  }, [statusTypes]);
+  const dayHolidayMessage = useMemo(() => {
+    if (reportView !== 'day' || !isValidDateStr(summaryDate)) return null;
+    if (isWeekend(summaryDate)) return 'Today is Holiday!';
+    const holidayOffices = offices.filter((o) => isDeclaredHoliday(holidays, o.id, summaryDate));
+    if (offices.length > 0 && holidayOffices.length === offices.length) {
+      return 'Today is Holiday!';
+    }
+    if (holidayOffices.length > 0) {
+      return `Today is Holiday! (${holidayOffices.map((o) => o.name).join(', ')})`;
+    }
+    if (holidays.some((h) => h.holiday_date === summaryDate && h.is_cancelled === 0)) {
+      return 'Today is Holiday!';
+    }
+    return null;
+  }, [reportView, summaryDate, offices, holidays]);
+  const dayStatusCodes = useMemo(
+    () => (report ? report.statusCodes.filter((code) => code !== 'HOLIDAY') : []),
+    [report],
+  );
   const designations = useMemo(() => {
     const set = new Set<string>();
     for (const e of employees) {
@@ -35,6 +66,9 @@ export function ReportsPage() {
   }, [employees]);
 
   const activeRange = useMemo(() => {
+    if (reportView === 'day') {
+      return { from: summaryDate, to: summaryDate };
+    }
     if (periodMode === 'month') {
       const mStart = startOfMonth(today);
       return { from: mStart < goLiveDate ? goLiveDate : mStart, to: today };
@@ -43,12 +77,28 @@ export function ReportsPage() {
       return { from: goLiveDate, to: today };
     }
     return { from: customFrom, to: customTo };
-  }, [periodMode, today, goLiveDate, customFrom, customTo]);
+  }, [reportView, summaryDate, periodMode, today, goLiveDate, customFrom, customTo]);
 
   const runReport = useCallback(async () => {
     setError(null);
     const { from, to } = activeRange;
-    if (!from || !to) {
+    if (reportView === 'day') {
+      if (!from) {
+        setError('Please select a valid date.');
+        setReport(null);
+        return;
+      }
+      if (from < goLiveDate) {
+        setError('Date cannot be before go-live date.');
+        setReport(null);
+        return;
+      }
+      if (from > today) {
+        setError('Future dates cannot be selected.');
+        setReport(null);
+        return;
+      }
+    } else if (!from || !to) {
       setError('Please select valid start and end dates.');
       return;
     }
@@ -86,7 +136,7 @@ export function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeRange, designation, includeInactive, isOnline]);
+  }, [activeRange, reportView, goLiveDate, today, designation, includeInactive, isOnline]);
 
   useEffect(() => {
     void runReport();
@@ -101,20 +151,50 @@ export function ReportsPage() {
       <div className="card">
         <div className="controls-row">
           <div className="field">
-            <label htmlFor="rep-period">Period</label>
+            <label htmlFor="rep-view">Report</label>
             <select
-              id="rep-period"
+              id="rep-view"
               className="select"
-              value={periodMode}
-              onChange={(e) => setPeriodMode(e.target.value as PeriodMode)}
+              value={reportView}
+              onChange={(e) => setReportView(e.target.value as ReportView)}
             >
-              <option value="month">Current Month</option>
-              <option value="all">All Time (from {goLiveDate})</option>
-              <option value="custom">Custom Date Range</option>
+              <option value="employee">Employee Summary</option>
+              <option value="day">Day Summary</option>
             </select>
           </div>
 
-          {periodMode === 'custom' && (
+          {reportView === 'day' && (
+            <div className="field">
+              <label htmlFor="rep-day-date">Date</label>
+              <input
+                id="rep-day-date"
+                type="date"
+                className="input"
+                min={goLiveDate}
+                max={today}
+                value={summaryDate}
+                onChange={(e) => setSummaryDate(e.target.value)}
+              />
+            </div>
+          )}
+
+          {reportView === 'employee' && (
+            <div className="field">
+              <label htmlFor="rep-period">Period</label>
+              <select
+                id="rep-period"
+                className="select"
+                value={periodMode}
+                onChange={(e) => setPeriodMode(e.target.value as PeriodMode)}
+              >
+                <option value="month">Current Month</option>
+                <option value="all">All Time (from {goLiveDate})</option>
+                <option value="custom">Custom Date Range</option>
+              </select>
+            </div>
+          )}
+
+          {reportView === 'employee' && periodMode === 'custom' && (
             <>
               <div className="field">
                 <label htmlFor="rep-from">From</label>
@@ -166,7 +246,9 @@ export function ReportsPage() {
           </label>
         </div>
         <p className="muted" style={{ marginBottom: 0 }}>
-          Showing {activeRange.from} to {activeRange.to} (whole-number counts only).
+          {reportView === 'day'
+            ? `Showing Day Summary for ${summaryDate} (whole-number counts only, marked entries).`
+            : `Showing ${activeRange.from} to ${activeRange.to} (whole-number counts only).`}
         </p>
       </div>
 
@@ -176,13 +258,52 @@ export function ReportsPage() {
         </div>
       )}
 
+      {reportView === 'day' && !error && dayHolidayMessage && (
+        <div className="banner banner-info" role="status">
+          {dayHolidayMessage}
+        </div>
+      )}
+
       {loading && <div className="card">Loading report…</div>}
 
-      {!loading && !error && report && !report.hasRecords && (
+      {!loading && !error && report && !report.hasRecords && !(reportView === 'day' && dayHolidayMessage) && (
         <div className="card empty-state">No records</div>
       )}
 
-      {!loading && !error && report && report.hasRecords && (
+      {!loading && !error && report && report.hasRecords && reportView === 'day' && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Status</th>
+                <th className="num">Employee Count</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dayStatusCodes.map((code) => (
+                <tr key={code}>
+                  <td>{code}</td>
+                  <td>{statusNameMap.get(code) ?? code}</td>
+                  <td className="num">{report.totals[code] ?? 0}</td>
+                </tr>
+              ))}
+              <tr>
+                <td colSpan={2}>
+                  <strong>Total</strong>
+                </td>
+                <td className="num">
+                  <strong>
+                    {dayStatusCodes.reduce((sum, code) => sum + (report.totals[code] ?? 0), 0)}
+                  </strong>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {!loading && !error && report && report.hasRecords && reportView === 'employee' && (
         <div className="table-wrap">
           <table className="data-table">
             <thead>

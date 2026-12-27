@@ -162,12 +162,13 @@ export function ExportPage() {
 
       <div className="card">
         <p style={{ marginTop: 0 }}>
-          Downloads one 3-sheet Excel workbook containing the complete employee list and continuous attendance history from the go-live date ({settings?.go_live_date ?? '—'}) to today ({today}).
+          Downloads one 4-sheet Excel workbook containing the complete employee list and continuous attendance history from the go-live date ({settings?.go_live_date ?? '—'}) to today ({today}).
         </p>
         <ul className="muted">
           <li><strong>Sheet 1 — Attendance History:</strong> One column per calendar date formatted DD-MMM-YYYY, plus vacant posts below employees.</li>
           <li><strong>Sheet 2 — Summary Totals:</strong> Live Excel COUNTIF formulas for every status code, HOLIDAY, and Working Days Marked.</li>
-          <li><strong>Sheet 3 — Status Reference:</strong> Full list of status codes and definitions.</li>
+          <li><strong>Sheet 3 — Day Summary:</strong> Status-wise employee counts for the export end date (including Not Marked and 0 counts) with total at the bottom.</li>
+          <li><strong>Sheet 4 — Status Reference:</strong> Full list of status codes and definitions.</li>
         </ul>
 
         {!isOnline && (

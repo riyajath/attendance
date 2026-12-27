@@ -12,7 +12,8 @@ owner_of: FR-011 and WF-009 behavior, filter defaults, and acceptance criteria
 - **Verify by:** Automated test and browser walkthrough.
 
 ## Behavior
-Displays per-employee integer counts for each status code and total marked working days ([mark-attendance.md](mark-attendance.md#working-days-marked-derived-metric)).
+- **Employee Summary (default):** Displays per-employee integer counts for each status code and total marked working days ([mark-attendance.md](mark-attendance.md#working-days-marked-derived-metric)).
+- **Day Summary:** Displays status-wise integer employee counts for a chosen date (defaults to today; allowed range: go-live date to today) across selectable status codes (including `0` counts, excluding `HOLIDAY`), with a `Total` row at the bottom. If the selected date is a weekend or declared holiday, a message box states `"Today is Holiday!"` (with affected office names when only some offices have a declared holiday). Reuses the existing single-day report query (`from = date, to = date`) and respects the designation and `Include Inactive` filters.
 
 ## Rules and Limits
 - **Periods:** Default is **Current Month**; options include **All Time** (starting at the go-live date) and **Custom Date Range**.
