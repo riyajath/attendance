@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+playwright-report/
+test-results/
+coverage/
+*.log
+# Never commit real staff data in /seed/
+seed/*.xlsx
+seed/*.xls
+seed/*.csv
+seed/offices.json
+!seed/offices.sample.json
+!seed/employees.sample.xlsx

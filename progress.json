@@ -1,0 +1,27 @@
+{
+  "updatedAt": "2026-12-27T08:31:00.000Z",
+  "note": "Automated unit tests (15/15), Worker D1 integration tests (5/5), TypeScript checks, and Vite PWA build passed. Browser E2E walkthroughs, live Cloudflare deployment, and external go-live inputs remain pending.",
+  "requirements": {
+    "FR-001": { "status": "pass_automated", "tests": ["tests/unit/crypto.test.ts", "tests/worker/api.test.ts"] },
+    "FR-002": { "status": "pass_automated", "tests": ["tests/unit/eligibility.test.ts", "tests/worker/api.test.ts"] },
+    "FR-003": { "status": "pass_automated", "tests": ["tests/worker/api.test.ts"] },
+    "FR-004": { "status": "pass_automated", "tests": ["tests/unit/sync-client.test.ts", "tests/worker/api.test.ts"] },
+    "FR-005": { "status": "pass_automated", "tests": ["tests/worker/api.test.ts"] },
+    "FR-006": { "status": "pass_automated", "tests": ["tests/unit/eligibility.test.ts", "tests/worker/api.test.ts"] },
+    "FR-007": { "status": "pass_automated", "tests": ["tests/unit/validation.test.ts", "tests/worker/api.test.ts"] },
+    "FR-008": { "status": "pass_automated", "tests": ["tests/unit/export-excel.test.ts", "tests/worker/api.test.ts"] },
+    "FR-009": { "status": "dropped_refusal_verified", "tests": ["tests/worker/api.test.ts"] },
+    "FR-010": { "status": "pass_automated", "tests": ["tests/unit/date.test.ts", "tests/worker/api.test.ts"] },
+    "FR-011": { "status": "pass_automated", "tests": ["tests/worker/api.test.ts"] },
+    "FR-012": { "status": "pass_automated", "tests": ["tests/worker/api.test.ts"] },
+    "FR-013": { "status": "implemented_pending_cli_rehearsal", "scripts": ["seed", "user:add", "user:reset", "user:disable", "status:add", "status:hide", "settings:set"] }
+  },
+  "nfrs": {
+    "NFR-001": { "status": "pending_timed_walkthrough" },
+    "NFR-002": { "status": "pass_automated_pending_live_https" },
+    "NFR-003": { "status": "pass_code_review" },
+    "NFR-004": { "status": "pass_500_dexie_test_pending_pitr_rehearsal" },
+    "NFR-005": { "status": "implemented_pending_browser_audit" },
+    "NFR-006": { "status": "pending_500_emp_day_simulation" }
+  }
+}

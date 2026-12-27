@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local Wrangler dev (never commit .dev.vars)
+DECOY_SALT_SECRET=replace-with-a-long-random-hex-string-for-local-dev
