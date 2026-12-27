@@ -61,7 +61,7 @@ export function Shell() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <span>Attendance</span>
+          <span>CTD-TVL</span>
         </div>
 
         <nav className="topbar-nav" aria-label="Main navigation">
