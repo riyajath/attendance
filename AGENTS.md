@@ -39,6 +39,7 @@ Deferred items (post-Phase-1): [AGENTS/product/backlog.md](AGENTS/product/backlo
 - Completed changes: `AGENTS/changes/archive/`
 
 ## Working Rules
+- **Production safety:** The build is in production — ask permission before taking any action, and propose solutions that do not affect prod.
 - Each fact has one owner; follow links instead of copying specs.
 - Resolve `[NEEDS CLARIFICATION: ...]` markers with DEV before implementing affected behavior.
 - Never build items in `NG-001`–`NG-022` or modify specs to make failing tests pass.
