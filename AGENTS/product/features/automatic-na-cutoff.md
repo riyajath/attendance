@@ -12,7 +12,8 @@ owner_of: FR-012 and WF-010 rules, cutoff defaults, retry semantics, and accepta
 - **Verify by:** Automated test with a controlled clock.
 
 ## Behavior
-At the daily cutoff time on each working day, the system sets `NA` (recorded as **System**) for every eligible employee who has no attendance entry (and no carried-forward status per [mark-attendance.md](mark-attendance.md#auto-carry-forward-el-ml-uel-na)) for **today**.
+*(Updated per owner request: cutoff tags unmarked employees as **`P`** instead of `NA`; manual `NA` and its auto carry-forward remain unchanged.)*
+At the daily cutoff time on each working day, the system sets **`P`** (recorded as **System**) for every eligible employee who has no attendance entry (and no carried-forward status per [mark-attendance.md](mark-attendance.md#auto-carry-forward-el-ml-uel-na)) for **today**.
 
 ## Rules and Limits
 - **Cutoff time:** Default `11:00` local time (time zone default `Asia/Kolkata`), changeable by `DEV` ([developer-commands.md](developer-commands.md)).

@@ -206,7 +206,7 @@ export async function runScheduledJobs(
             .prepare(
               `INSERT OR IGNORE INTO attendance_entries
                (employee_code, work_date, status_code, source, set_by, client_edit_at, server_updated_at, reason)
-               VALUES (?, ?, 'NA', 'system_cutoff', NULL, NULL, ?, NULL)`,
+               VALUES (?, ?, 'P', 'system_cutoff', NULL, NULL, ?, NULL)`,
             )
             .bind(emp.employee_code, localDate, nowIso),
         );
@@ -215,7 +215,7 @@ export async function runScheduledJobs(
             .prepare(
               `INSERT INTO entry_history
                (employee_code, work_date, old_status, old_source, new_status, new_source, changed_by, changed_at, reason, action)
-               VALUES (?, ?, NULL, NULL, 'NA', 'system_cutoff', NULL, ?, NULL, 'cutoff')`,
+               VALUES (?, ?, NULL, NULL, 'P', 'system_cutoff', NULL, ?, NULL, 'cutoff')`,
             )
             .bind(emp.employee_code, localDate, nowIso),
         );
