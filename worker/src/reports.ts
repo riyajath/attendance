@@ -4,10 +4,9 @@ import {
   addDays,
   getLocalDateAndTime,
   isValidDateStr,
-  isWeekend,
   listDatesInRange,
 } from '../../shared/date';
-import { isDateListedInPeriods, isDeclaredHoliday } from '../../shared/eligibility';
+import { isDateListedInPeriods, isHolidayForOffice } from '../../shared/eligibility';
 import type { EmployeeListedPeriod, ReportRow } from '../../shared/types';
 import {
   getAllHolidays,
@@ -138,7 +137,7 @@ reportRoutes.get('/reports', async (c) => {
     for (const d of dates) {
       if (!isDateListedInPeriods(periods, d)) continue;
       if (recordedSet.has(`${emp.employee_code}||${d}`)) continue;
-      if (isWeekend(d) || isDeclaredHoliday(holidays, emp.office_id, d)) {
+      if (isHolidayForOffice(holidays, emp.office_id, d)) {
         empCounts.HOLIDAY = (empCounts.HOLIDAY ?? 0) + 1;
       }
     }

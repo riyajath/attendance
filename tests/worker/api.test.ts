@@ -334,7 +334,7 @@ describe('Employee Attendance Worker API (FR-001–FR-013)', () => {
     expect(monMorning.carryForwardCount).toBe(1);
     expect(monMorning.cutoffRan).toBe(false);
 
-    // Monday 2026-01-05 at 11:05 IST (2026-01-05 05:35 UTC): cutoff marks H2 & H3 as NA, skips H1 (already EL carry-forward!)
+    // Monday 2026-01-05 at 11:05 IST (2026-01-05 05:35 UTC): cutoff marks H2 & H3 as P, skips H1 (already EL carry-forward!)
     const monCutoff = await runScheduledJobs(testEnv.DB, '2026-01-05T05:35:00.000Z');
     expect(monCutoff.carryForwardRan).toBe(false); // idempotent!
     expect(monCutoff.cutoffRan).toBe(true);
@@ -343,31 +343,80 @@ describe('Employee Attendance Worker API (FR-001–FR-013)', () => {
     const h1Mon = await testEnv.DB.prepare("SELECT status_code, source FROM attendance_entries WHERE employee_code='H1' AND work_date='2026-01-05'").first<{ status_code: string; source: string }>();
     const h2Mon = await testEnv.DB.prepare("SELECT status_code, source FROM attendance_entries WHERE employee_code='H2' AND work_date='2026-01-05'").first<{ status_code: string; source: string }>();
     expect(h1Mon).toEqual({ status_code: 'EL', source: 'system_carry_forward' });
-    expect(h2Mon).toEqual({ status_code: 'NA', source: 'system_cutoff' });
+    expect(h2Mon).toEqual({ status_code: 'P', source: 'system_cutoff' });
 
     // Re-running cutoff same day is a no-op
     const monRepeat = await runScheduledJobs(testEnv.DB, '2026-01-05T06:00:00.000Z');
     expect(monRepeat.cutoffRan).toBe(false);
 
-    // Weekend 2026-01-03 (Sat): cutoff does NOT mark NA; cannot be cancelled
+    // Weekend 2026-01-03 (Sat): cutoff does NOT mark P; default holiday can be revoked to working day & restored
     const satRun = await runScheduledJobs(testEnv.DB, '2026-01-03T06:00:00.000Z');
     expect(satRun.cutoffCount).toBe(0);
-    const cancelSat = await req('/api/holidays/cancel', { method: 'POST', body: JSON.stringify({ holidayDate: '2026-01-03', officeIds: [1] }) }, cookie);
-    expect(cancelSat.status).toBe(400);
 
-    // Declare holiday on Monday 2026-01-05 for Office 1 ONLY (H2 was NA cutoff -> HOLIDAY; H3 in Office 2 untouched)
+    // Locked while Saturday is a holiday
+    const lockedSync = await req(
+      '/api/sync',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          mutations: [
+            {
+              clientMutationId: 'mut-sat-locked',
+              employeeCode: 'H2',
+              workDate: '2026-01-03',
+              action: 'set',
+              statusCode: 'P',
+              clientEditAt: '2026-01-03T06:05:00.000Z',
+              clockOffsetMs: 0,
+            },
+          ],
+        }),
+      },
+      cookie,
+    );
+    const lockedBody = (await lockedSync.json()) as { results: Array<{ status: string; code?: string }> };
+    expect(lockedBody.results[0].status).toBe('rejected');
+    expect(lockedBody.results[0].code).toBe('WEEKLY_OFF_LOCKED');
+
+    // Revoke Saturday holiday for Office 1 -> now unlocked for editing
+    const cancelSat = await req('/api/holidays/cancel', { method: 'POST', body: JSON.stringify({ holidayDate: '2026-01-03', officeIds: [1] }) }, cookie);
+    expect(cancelSat.status).toBe(200);
+    const unlockedSync = await req(
+      '/api/sync',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          mutations: [
+            {
+              clientMutationId: 'mut-sat-unlocked',
+              employeeCode: 'H2',
+              workDate: '2026-01-03',
+              action: 'set',
+              statusCode: 'P',
+              clientEditAt: '2026-01-03T06:10:00.000Z',
+              clockOffsetMs: 0,
+            },
+          ],
+        }),
+      },
+      cookie,
+    );
+    const unlockedBody = (await unlockedSync.json()) as { results: Array<{ status: string }> };
+    expect(unlockedBody.results[0].status).toBe('accepted');
+
+    // Declare holiday on Monday 2026-01-05 for Office 1 ONLY (H2 was P cutoff -> HOLIDAY; H3 in Office 2 untouched)
     const decl = await req('/api/holidays', { method: 'POST', body: JSON.stringify({ holidayDate: '2026-01-05', officeIds: [1] }) }, cookie);
     expect(decl.status).toBe(200);
     const h2Hol = await testEnv.DB.prepare("SELECT status_code, source FROM attendance_entries WHERE employee_code='H2' AND work_date='2026-01-05'").first<{ status_code: string; source: string }>();
     const h3Still = await testEnv.DB.prepare("SELECT status_code, source FROM attendance_entries WHERE employee_code='H3' AND work_date='2026-01-05'").first<{ status_code: string; source: string }>();
     expect(h2Hol).toEqual({ status_code: 'HOLIDAY', source: 'system_holiday' });
-    expect(h3Still).toEqual({ status_code: 'NA', source: 'system_cutoff' });
+    expect(h3Still).toEqual({ status_code: 'P', source: 'system_cutoff' });
 
-    // Cancel Monday holiday restores H2 back to NA (system_cutoff)!
+    // Cancel Monday holiday restores H2 back to P (system_cutoff)!
     const canc = await req('/api/holidays/cancel', { method: 'POST', body: JSON.stringify({ holidayDate: '2026-01-05', officeIds: [1] }) }, cookie);
     expect(canc.status).toBe(200);
     const h2Restored = await testEnv.DB.prepare("SELECT status_code, source FROM attendance_entries WHERE employee_code='H2' AND work_date='2026-01-05'").first<{ status_code: string; source: string }>();
-    expect(h2Restored).toEqual({ status_code: 'NA', source: 'system_cutoff' });
+    expect(h2Restored).toEqual({ status_code: 'P', source: 'system_cutoff' });
   });
 
   it('FR-011/FR-008: aggregates reports with designation/inactive filters and serves paginated export data', async () => {

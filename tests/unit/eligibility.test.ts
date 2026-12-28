@@ -3,6 +3,7 @@ import {
   computeCarryForwardStatus,
   computeSystemDefault,
   isEmployeeListedOnDate,
+  isHolidayForOffice,
   isWorkingDayMarkedStatus,
 } from '../../shared/eligibility';
 import type { AttendanceEntry, Employee, EmployeeListedPeriod, Holiday } from '../../shared/types';
@@ -52,7 +53,7 @@ describe('eligibility & auto carry-forward', () => {
     ).toBe(false);
   });
 
-  it('carries forward EL, ML, UEL, NA across weekends and declared holidays', () => {
+  it('carries forward EL, ML, UEL, MAL, D, TR, NA across weekends and declared holidays', () => {
     const periods: EmployeeListedPeriod[] = [
       { employee_code: 'EMP-001', start_date: '2026-01-01', deactivated_date: null },
     ];
@@ -61,7 +62,7 @@ describe('eligibility & auto carry-forward', () => {
       { holiday_date: '2026-01-05', office_id: 1, is_cancelled: 0, declared_at: '2026-01-01T00:00:00Z' },
     ];
 
-    for (const code of ['EL', 'ML', 'UEL', 'NA']) {
+    for (const code of ['EL', 'ML', 'UEL', 'MAL', 'D', 'TR', 'NA']) {
       const entries = new Map<string, AttendanceEntry>([['2026-01-02', makeEntry('2026-01-02', code)]]);
       // Weekend & declared holiday stay null (HOLIDAY wins)
       expect(
@@ -111,7 +112,7 @@ describe('eligibility & auto carry-forward', () => {
     ).toBeNull();
   });
 
-  it('computes system default on Clear (HOLIDAY > carry-forward > today after cutoff NA)', () => {
+  it('computes system default on Clear (HOLIDAY > carry-forward > today after cutoff P)', () => {
     const periods: EmployeeListedPeriod[] = [
       { employee_code: 'EMP-001', start_date: '2026-01-01', deactivated_date: null },
     ];
@@ -140,11 +141,32 @@ describe('eligibility & auto carry-forward', () => {
         holidays: [],
         entriesByDate: new Map(),
       }),
-    ).toEqual({ statusCode: 'NA', source: 'system_cutoff' });
+    ).toEqual({ statusCode: 'P', source: 'system_cutoff' });
 
     expect(isWorkingDayMarkedStatus('P')).toBe(true);
     expect(isWorkingDayMarkedStatus('NA')).toBe(true);
     expect(isWorkingDayMarkedStatus('HOLIDAY')).toBe(false);
     expect(isWorkingDayMarkedStatus(null)).toBe(false);
+  });
+
+  it('treats revoked Saturday/Sunday (is_cancelled=1) as working days per office', () => {
+    const sat = '2026-01-03';
+    const sun = '2026-01-04';
+    expect(isHolidayForOffice([], 1, sat)).toBe(true);
+    expect(isHolidayForOffice([], 1, sun)).toBe(true);
+
+    const revoked = [
+      { holiday_date: sat, office_id: 1, is_cancelled: 1, declared_at: '' },
+      { holiday_date: sun, office_id: 1, is_cancelled: 1, declared_at: '' },
+    ];
+    expect(isHolidayForOffice(revoked, 1, sat)).toBe(false);
+    expect(isHolidayForOffice(revoked, 1, sun)).toBe(false);
+    // Other office remains a default weekend holiday
+    expect(isHolidayForOffice(revoked, 2, sat)).toBe(true);
+    expect(isHolidayForOffice(revoked, 2, sun)).toBe(true);
+
+    // Explicitly restored (is_cancelled=0) returns to holiday
+    const restored = [{ holiday_date: sat, office_id: 1, is_cancelled: 0, declared_at: '' }];
+    expect(isHolidayForOffice(restored, 1, sat)).toBe(true);
   });
 });

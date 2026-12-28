@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getLocalToday, isWeekend } from '../../shared/date';
+import { isHolidayForOffice } from '../../shared/eligibility';
 import type { Holiday } from '../../shared/types';
 import { Modal } from '../components/Modal';
 import { ApiError, apiFetch } from '../lib/api';
@@ -45,6 +46,28 @@ export function HolidaysPage() {
     }
     return [...grouped.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   }, [holidays]);
+
+  const workingWeekends = useMemo(() => {
+    const grouped = new Map<string, Holiday[]>();
+    for (const h of holidays) {
+      if (h.is_cancelled !== 1 || !isWeekend(h.holiday_date)) continue;
+      const arr = grouped.get(h.holiday_date) ?? [];
+      arr.push(h);
+      grouped.set(h.holiday_date, arr);
+    }
+    return [...grouped.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [holidays]);
+
+  const todayHolidayOfficeIds = useMemo(
+    () => offices.filter((o) => isHolidayForOffice(holidays, o.id, today)).map((o) => o.id),
+    [offices, holidays, today],
+  );
+  const isTodayHoliday = todayHolidayOfficeIds.length > 0;
+
+  const selectedDateHolidayOfficeIds = useMemo(() => {
+    if (!holidayDate || selectedOffices.length === 0) return [];
+    return selectedOffices.filter((id) => isHolidayForOffice(holidays, id, holidayDate));
+  }, [holidayDate, selectedOffices, holidays]);
 
   const toggleOffice = (id: number) => {
     setSelectedOffices((prev) =>
@@ -121,13 +144,13 @@ export function HolidaysPage() {
       setCancelConfirm(null);
       setNotice({
         kind: 'success',
-        text: `Holiday cancelled. Restored ${res.restored} employee entry(ies).`,
+        text: `Holiday revoked (marked as working day). Restored ${res.restored} employee entry(ies).`,
       });
     } catch (err: unknown) {
       setCancelConfirm(null);
       setNotice({
         kind: 'danger',
-        text: err instanceof Error ? err.message : 'Unable to cancel holiday.',
+        text: err instanceof Error ? err.message : 'Unable to revoke holiday.',
       });
     } finally {
       setSubmitting(false);
@@ -138,10 +161,32 @@ export function HolidaysPage() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Holidays</h1>
+        <button
+          type="button"
+          className={`btn ${isTodayHoliday ? 'btn-primary' : ''}`}
+          disabled={!isTodayHoliday || submitting}
+          title={
+            isTodayHoliday
+              ? `Revoke holiday on ${today} to allow attendance marking`
+              : `${today} is not a holiday`
+          }
+          onClick={() => {
+            if (!isOnline) {
+              setNotice({ kind: 'warn', text: 'Connection needed to revoke a holiday.' });
+              return;
+            }
+            setCancelConfirm({
+              holidayDate: today,
+              officeIds: todayHolidayOfficeIds,
+            });
+          }}
+        >
+          Revoke Today&apos;s Holiday
+        </button>
       </div>
 
       <div className="banner banner-info">
-        Saturdays and Sundays are automatic weekly offs and cannot be cancelled. Declared holidays apply from {goLiveDate} onward, including future dates.
+        Attendance is locked on Saturdays, Sundays, and declared holidays. Use Revoke Holiday to turn any default weekend or declared holiday into a working day.
       </div>
 
       {!isOnline && (
@@ -199,9 +244,28 @@ export function HolidaysPage() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Saving…' : 'Declare Holiday'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Saving…' : 'Declare Holiday'}
+            </button>
+            <button
+              type="button"
+              className={`btn ${selectedDateHolidayOfficeIds.length > 0 ? 'btn-danger' : ''}`}
+              disabled={selectedDateHolidayOfficeIds.length === 0 || submitting}
+              onClick={() => {
+                if (!isOnline) {
+                  setNotice({ kind: 'warn', text: 'Connection needed to revoke a holiday.' });
+                  return;
+                }
+                setCancelConfirm({
+                  holidayDate,
+                  officeIds: selectedDateHolidayOfficeIds,
+                });
+              }}
+            >
+              Revoke Holiday
+            </button>
+          </div>
         </form>
       </div>
 
@@ -229,10 +293,9 @@ export function HolidaysPage() {
                     <button
                       type="button"
                       className="btn btn-sm btn-danger"
-                      disabled={isWeekend(date)}
                       onClick={() => {
                         if (!isOnline) {
-                          setNotice({ kind: 'warn', text: 'Connection needed to cancel a holiday.' });
+                          setNotice({ kind: 'warn', text: 'Connection needed to revoke a holiday.' });
                           return;
                         }
                         setCancelConfirm({
@@ -241,7 +304,54 @@ export function HolidaysPage() {
                         });
                       }}
                     >
-                      Cancel holiday
+                      Revoke holiday
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 className="office-group-title">Working Weekends (Revoked Default Holidays)</h2>
+      {workingWeekends.length === 0 ? (
+        <div className="card empty-state">No records</div>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Offices</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {workingWeekends.map(([date, list]) => (
+                <tr key={date}>
+                  <td>
+                    <strong>{date}</strong>
+                  </td>
+                  <td>{list.map((h) => officeMap.get(h.office_id) ?? `Office ${h.office_id}`).join(', ')}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={submitting}
+                      onClick={() => {
+                        if (!isOnline) {
+                          setNotice({ kind: 'warn', text: 'Connection needed to restore a holiday.' });
+                          return;
+                        }
+                        void declareHoliday(
+                          date,
+                          list.map((h) => h.office_id),
+                          false,
+                        );
+                      }}
+                    >
+                      Restore holiday
                     </button>
                   </td>
                 </tr>
@@ -289,7 +399,7 @@ export function HolidaysPage() {
 
       {cancelConfirm && (
         <Modal
-          title="Cancel Declared Holiday"
+          title="Revoke Holiday"
           onClose={() => setCancelConfirm(null)}
           footer={
             <>
@@ -302,16 +412,24 @@ export function HolidaysPage() {
                 disabled={submitting}
                 onClick={() => void handleCancelHoliday()}
               >
-                Confirm cancel
+                Confirm revoke
               </button>
             </>
           }
         >
           <p>
-            Cancel the declared holiday on <strong>{cancelConfirm.holidayDate}</strong>?
+            Revoke the holiday on <strong>{cancelConfirm.holidayDate}</strong> and mark it as a working day?
           </p>
           <p className="muted">
-            Each system HOLIDAY entry will be restored to what it held before declaration (USER entries remain unchanged).
+            Offices:{' '}
+            <strong>
+              {cancelConfirm.officeIds
+                .map((id) => officeMap.get(id) ?? `Office ${id}`)
+                .join(', ')}
+            </strong>
+          </p>
+          <p className="muted">
+            Attendance marking will unlock for these offices. Each system HOLIDAY entry will be restored to its prior value (or today&apos;s cutoff default); USER entries remain unchanged.
           </p>
         </Modal>
       )}

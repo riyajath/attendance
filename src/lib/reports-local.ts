@@ -1,5 +1,5 @@
-import { isWeekend, listDatesInRange } from '../../shared/date';
-import { isDateListedInPeriods, isDeclaredHoliday } from '../../shared/eligibility';
+import { listDatesInRange } from '../../shared/date';
+import { isDateListedInPeriods, isHolidayForOffice } from '../../shared/eligibility';
 import type { EmployeeListedPeriod, ReportResponse, ReportRow } from '../../shared/types';
 import { db } from './db';
 
@@ -84,7 +84,7 @@ export async function computeLocalReport(params: {
     for (const d of dates) {
       if (!isDateListedInPeriods(periods, d)) continue;
       if (recordedSet.has(`${emp.employee_code}||${d}`)) continue;
-      if (isWeekend(d) || isDeclaredHoliday(holidays, emp.office_id, d)) {
+      if (isHolidayForOffice(holidays, emp.office_id, d)) {
         empCounts.HOLIDAY = (empCounts.HOLIDAY ?? 0) + 1;
       }
     }

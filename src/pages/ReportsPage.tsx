@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getLocalToday, isValidDateStr, isWeekend, startOfMonth } from '../../shared/date';
-import { isDeclaredHoliday } from '../../shared/eligibility';
+import { getLocalToday, isValidDateStr, startOfMonth } from '../../shared/date';
+import { isHolidayForOffice } from '../../shared/eligibility';
 import type { ReportResponse } from '../../shared/types';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
@@ -40,16 +40,15 @@ export function ReportsPage() {
   }, [statusTypes]);
   const dayHolidayMessage = useMemo(() => {
     if (reportView !== 'day' || !isValidDateStr(summaryDate)) return null;
-    if (isWeekend(summaryDate)) return 'Today is Holiday!';
-    const holidayOffices = offices.filter((o) => isDeclaredHoliday(holidays, o.id, summaryDate));
-    if (offices.length > 0 && holidayOffices.length === offices.length) {
+    if (offices.length === 0) {
+      return isHolidayForOffice(holidays, 0, summaryDate) ? 'Today is Holiday!' : null;
+    }
+    const holidayOffices = offices.filter((o) => isHolidayForOffice(holidays, o.id, summaryDate));
+    if (holidayOffices.length === offices.length) {
       return 'Today is Holiday!';
     }
     if (holidayOffices.length > 0) {
       return `Today is Holiday! (${holidayOffices.map((o) => o.name).join(', ')})`;
-    }
-    if (holidays.some((h) => h.holiday_date === summaryDate && h.is_cancelled === 0)) {
-      return 'Today is Holiday!';
     }
     return null;
   }, [reportView, summaryDate, offices, holidays]);
@@ -309,7 +308,6 @@ export function ReportsPage() {
             <thead>
               <tr>
                 <th>S.No</th>
-                <th>Code</th>
                 <th>Name</th>
                 <th>Designation</th>
                 {report.statusCodes.map((code) => (
@@ -324,7 +322,6 @@ export function ReportsPage() {
               {report.rows.map((r) => (
                 <tr key={r.employee_code}>
                   <td>{r.sno}</td>
-                  <td>{r.employee_code}</td>
                   <td>{r.name ?? '—'}</td>
                   <td>{r.designation}</td>
                   {report.statusCodes.map((code) => (
@@ -338,7 +335,7 @@ export function ReportsPage() {
                 </tr>
               ))}
               <tr>
-                <td colSpan={4}>
+                <td colSpan={3}>
                   <strong>Total ({report.totals.employee_count} employees)</strong>
                 </td>
                 {report.statusCodes.map((code) => (

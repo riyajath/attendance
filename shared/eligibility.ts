@@ -54,7 +54,11 @@ export function isHolidayForOffice(
   officeId: number,
   workDate: string,
 ): boolean {
-  return isWeekend(workDate) || isDeclaredHoliday(holidays, officeId, workDate);
+  const row = holidays.find((h) => h.office_id === officeId && h.holiday_date === workDate);
+  if (row) {
+    return row.is_cancelled === 0;
+  }
+  return isWeekend(workDate);
 }
 
 export function getCarryForwardCodeSet(statusTypes?: StatusType[]): Set<string> {
@@ -158,7 +162,7 @@ export function computeSystemDefault(params: {
   }
 
   if (workDate === today && isAfterCutoff) {
-    return { statusCode: 'NA', source: 'system_cutoff' };
+    return { statusCode: 'P', source: 'system_cutoff' };
   }
 
   return null;

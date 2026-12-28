@@ -244,7 +244,7 @@ async function propagateCarryForwardForward(params: {
           const updated: AttendanceEntry = {
             employee_code: employee.employee_code,
             work_date: cur,
-            status_code: 'NA',
+            status_code: 'P',
             source: 'system_cutoff',
             set_by: null,
             client_edit_at: null,
@@ -256,7 +256,7 @@ async function propagateCarryForwardForward(params: {
             db
               .prepare(
                 `UPDATE attendance_entries
-                 SET status_code='NA', source='system_cutoff', set_by=NULL, client_edit_at=NULL, server_updated_at=?, reason=NULL
+                 SET status_code='P', source='system_cutoff', set_by=NULL, client_edit_at=NULL, server_updated_at=?, reason=NULL
                  WHERE employee_code=? AND work_date=?`,
               )
               .bind(nowIso, employee.employee_code, cur),
@@ -266,7 +266,7 @@ async function propagateCarryForwardForward(params: {
               .prepare(
                 `INSERT INTO entry_history
                  (employee_code, work_date, old_status, old_source, new_status, new_source, changed_by, changed_at, reason, action)
-                 VALUES (?, ?, ?, ?, 'NA', 'system_cutoff', NULL, ?, NULL, 'cutoff')`,
+                 VALUES (?, ?, ?, ?, 'P', 'system_cutoff', NULL, ?, NULL, 'cutoff')`,
               )
               .bind(employee.employee_code, cur, existing.status_code, existing.source, nowIso),
           );
@@ -422,16 +422,19 @@ attendanceRoutes.post('/sync', async (c) => {
     entriesByEmp.set(emp.employee_code, empEntries);
     const existing = empEntries.get(m.workDate) ?? null;
 
+    // Lock attendance edits on holidays (Sat/Sun default weekly offs unless revoked, or declared holidays)
+    if (isHolidayForOffice(holidays, emp.office_id, m.workDate)) {
+      resultsByIdx[idx] = {
+        clientMutationId: m.clientMutationId,
+        status: m.action === 'bulk_mark' ? 'dropped' : 'rejected',
+        code: m.action === 'bulk_mark' ? undefined : ERROR_CODES.WEEKLY_OFF_LOCKED,
+        message: 'This date is a holiday. Revoke the holiday first to edit attendance.',
+        entry: existing,
+      };
+      continue;
+    }
+
     if (m.action === 'bulk_mark') {
-      if (isHolidayForOffice(holidays, emp.office_id, m.workDate)) {
-        resultsByIdx[idx] = {
-          clientMutationId: m.clientMutationId,
-          status: 'dropped',
-          message: 'Skipped because the date is a holiday.',
-          entry: existing,
-        };
-        continue;
-      }
       // Mark All Present NEVER overwrites user entries, HOLIDAY, or auto-carried-forward EL/ML/UEL/NA
       if (
         existing &&

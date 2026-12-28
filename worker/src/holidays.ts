@@ -3,7 +3,6 @@ import { ERROR_CODES } from '../../shared/constants';
 import {
   getLocalDateAndTime,
   isValidDateStr,
-  isWeekend,
   timeToMinutes,
 } from '../../shared/date';
 import { isEmployeeListedOnDate } from '../../shared/eligibility';
@@ -165,9 +164,9 @@ holidayRoutes.post('/', async (c) => {
 });
 
 /**
- * Cancel a declared holiday (FR-010).
- * Saturdays and Sundays cannot be cancelled (400 WEEKLY_OFF_LOCKED).
- * Restores each system_holiday row from its entry_history `holiday_declare` record.
+ * Cancel/revoke a declared or default weekend (Sat/Sun) holiday (FR-010, owner update).
+ * Stores `is_cancelled = 1` in `holidays` so the date acts as a working day for those offices.
+ * Restores each system_holiday row from its entry_history `holiday_declare` record (or today's cutoff P).
  */
 holidayRoutes.post('/cancel', async (c) => {
   let body: { holidayDate?: unknown; officeIds?: unknown };
@@ -188,17 +187,17 @@ holidayRoutes.post('/cancel', async (c) => {
   if (officeIds.length === 0) {
     return jsonError(c, 400, ERROR_CODES.VALIDATION_ERROR, 'Select at least one office.');
   }
-  if (isWeekend(holidayDate)) {
-    return jsonError(
-      c,
-      400,
-      ERROR_CODES.WEEKLY_OFF_LOCKED,
-      'Saturdays and Sundays are automatic weekly offs and cannot be cancelled.',
-    );
-  }
 
   const user = c.get('user');
   const settings = await getSettings(c.env.DB);
+  if (holidayDate < settings.go_live_date) {
+    return jsonError(
+      c,
+      400,
+      ERROR_CODES.INVALID_DATE,
+      `Holiday date cannot be before go-live date (${settings.go_live_date}).`,
+    );
+  }
   const nowDate = new Date();
   const nowIso = nowDate.toISOString();
   const { date: today, time: localTime } = getLocalDateAndTime(nowDate, settings.timezone);
@@ -208,10 +207,11 @@ holidayRoutes.post('/cancel', async (c) => {
   for (const oid of officeIds) {
     stmts.push(
       c.env.DB.prepare(
-        `UPDATE holidays
-         SET is_cancelled = 1, cancelled_by = ?, cancelled_at = ?
-         WHERE holiday_date = ? AND office_id = ?`,
-      ).bind(user.id, nowIso, holidayDate, oid),
+        `INSERT INTO holidays (holiday_date, office_id, is_cancelled, declared_by, declared_at, cancelled_by, cancelled_at)
+         VALUES (?, ?, 1, NULL, ?, ?, ?)
+         ON CONFLICT(holiday_date, office_id) DO UPDATE SET
+           is_cancelled = 1, cancelled_by = excluded.cancelled_by, cancelled_at = excluded.cancelled_at`,
+      ).bind(holidayDate, oid, nowIso, user.id, nowIso),
     );
   }
 
@@ -262,9 +262,9 @@ holidayRoutes.post('/cancel', async (c) => {
       let restoreStatus: string | null = prev?.old_status ?? null;
       let restoreSource: string | null = prev?.old_source ?? null;
 
-      // For today after cutoff, a restored NULL (Not Marked) becomes NA (system_cutoff)
+      // For today after cutoff, a restored NULL (Not Marked) becomes P (system_cutoff)
       if (!restoreStatus && holidayDate === today && isAfterCutoff) {
-        restoreStatus = 'NA';
+        restoreStatus = 'P';
         restoreSource = 'system_cutoff';
       }
 
