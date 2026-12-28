@@ -8,11 +8,17 @@ owner_of: FR-008 workbook structure, offline PARTIAL rules, and acceptance crite
 
 - **Workflow:** `WF-006` (Export attendance history)
 - **Depends on:** [mark-attendance.md](mark-attendance.md) (`FR-002`), [manage-employees.md](manage-employees.md) (`FR-006`)
-- **Not included:** Filtered exports by day, week, month, date range, office, or person (`NG-017`).
+- **Not included:** *(Updated per owner request: client-side date range, office, designation, inactive, `0`-count hiding, sheet selection, and a quick `Today's Summary` button are now supported; `NG-017` is overridden for these client-side options.)*
 - **Verify by:** Automated test and manual check in Excel.
 
 ## Behavior
-A `USER` selects **Export** to download a single 4-sheet workbook containing the entire employee list and attendance history from the go-live date to today. If there are no records, the app states so and creates no file.
+A `USER` selects **Export** to customize and download an Excel workbook (defaulting to the full 4-sheet history from go-live date to today), or selects **`Today's Summary`** for a one-click standalone `Day Summary` workbook for today. If there are no records, the app states so and creates no file.
+
+## Export Options (Client-Side)
+- **Date Range:** `Full History` *(default)*, `Current Month`, `Single Day`, or `Custom Range` (bounded to go-live date through today).
+- **Filters:** `Office` (`All offices` default), `Designation` (`All designations` default), `Include Inactive employees` *(default on)*, and `Hide 0-count rows in Day Summary` *(default off)*.
+- **Sheets to Include:** Toggle any combination of `Attendance History`, `Summary Totals`, `Day Summary`, and `Status Reference` (at least one required). When `Attendance History` is unchecked, `Summary Totals` and `Day Summary` write exact numeric values instead of cross-sheet `COUNTIF`/`COUNTBLANK` formulas to prevent `#REF!`.
+- **Quick Button:** `Today's Summary` downloads `day-summary-YYYY-MM-DD.xlsx` (or `-PARTIAL.xlsx` offline) containing only the `Day Summary` sheet for today.
 
 ## Workbook Structure
 - **File names:** Full export `attendance-history-YYYY-MM-DD.xlsx`; offline `PARTIAL` export `attendance-history-YYYY-MM-DD-PARTIAL.xlsx` (local export date).

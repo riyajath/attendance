@@ -707,3 +707,72 @@ table.data-table tr.row-focused {
   font-weight: 700;
   color: var(--primary);
 }
+
+/* Export options UX */
+.export-section-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.segmented-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.segmented-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  flex: 1 1 130px;
+}
+
+.segmented-btn:hover:not(.is-active) {
+  background: var(--surface-muted);
+}
+
+.segmented-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.export-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .export-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .export-grid .card {
+    margin-bottom: 12px;
+  }
+}
+
+.export-sheet-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.export-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.export-preview-stats {
+  font-size: 15px;
+}

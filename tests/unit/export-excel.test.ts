@@ -195,4 +195,62 @@ describe('4-sheet Excel export (FR-008)', () => {
     const sDay = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['Day Summary'], { header: 1 });
     expect(String(sDay[0][0])).toContain('PARTIAL');
   });
+
+  it('supports office/designation/inactive filters, hideZeroDaySummary, and standalone Day Summary without cross-sheet formulas', () => {
+    const wb = buildAttendanceWorkbook({
+      offices: [
+        { id: 1, name: 'Head Office' },
+        { id: 2, name: 'Branch' },
+      ],
+      statusTypes,
+      employees: [
+        { employee_code: 'E1', sno: 1, name: 'Alice', designation: 'Clerk', office_id: 1, status: 'Active', is_retired: 0, updated_at: '' },
+        { employee_code: 'E2', sno: 2, name: 'Bob', designation: 'Officer', office_id: 1, status: 'Active', is_retired: 0, updated_at: '' },
+        { employee_code: 'E3', sno: 3, name: 'Caro', designation: 'Clerk', office_id: 2, status: 'Active', is_retired: 0, updated_at: '' },
+        { employee_code: 'E4', sno: 4, name: 'Dan', designation: 'Clerk', office_id: 1, status: 'Inactive', is_retired: 0, updated_at: '' },
+      ],
+      listedPeriods: [
+        { employee_code: 'E1', start_date: '2026-01-01', deactivated_date: null },
+        { employee_code: 'E2', start_date: '2026-01-01', deactivated_date: null },
+        { employee_code: 'E3', start_date: '2026-01-01', deactivated_date: null },
+        { employee_code: 'E4', start_date: '2026-01-01', deactivated_date: '2026-01-05' },
+      ],
+      holidays: [],
+      attendance: [
+        { employee_code: 'E1', work_date: '2026-01-07', status_code: 'P', source: 'user', set_by: 1, client_edit_at: null, server_updated_at: '', reason: null },
+        { employee_code: 'E2', work_date: '2026-01-07', status_code: 'CL', source: 'user', set_by: 1, client_edit_at: null, server_updated_at: '', reason: null },
+        { employee_code: 'E3', work_date: '2026-01-07', status_code: 'EL', source: 'user', set_by: 1, client_edit_at: null, server_updated_at: '', reason: null },
+      ],
+      fromDate: '2026-01-07',
+      toDate: '2026-01-07',
+      localToday: '2026-01-07',
+      officeId: 1,
+      designation: 'Clerk',
+      includeInactive: false,
+      hideZeroDaySummary: true,
+      sheets: { history: false, summary: false, daySummary: true, reference: false },
+    });
+
+    expect(wb.SheetNames).toEqual(['Day Summary']);
+    const wsDay = wb.Sheets['Day Summary'];
+    const sDay = XLSX.utils.sheet_to_json<(string | number)[]>(wsDay, { header: 1 });
+    expect(String(sDay[0][0])).toContain('Head Office');
+    expect(String(sDay[0][0])).toContain('Clerk');
+    // Only P=1 and TOTAL=1 (0-count statuses and 0 Not Marked hidden)
+    expect(sDay.slice(3, 5)).toEqual([
+      ['P', 'Present', 1],
+      ['TOTAL', 'Total (listed employees)', 1],
+    ]);
+    // No cross-sheet COUNTIF formula (prevents #REF! without Attendance History)
+    expect(wsDay['C4'].f).toBeUndefined();
+    expect(wsDay['C4'].v).toBe(1);
+    expect(wsDay['C5'].f).toBe('SUM(C4:C4)');
+    expect(wsDay['C5'].v).toBe(1);
+
+    expect(getExportFilename('2026-01-07', false, { mode: 'day-summary', toDate: '2026-01-07' })).toBe('day-summary-2026-01-07.xlsx');
+    expect(getExportFilename('2026-01-07', true, { mode: 'day-summary', toDate: '2026-01-07' })).toBe('day-summary-2026-01-07-PARTIAL.xlsx');
+    expect(getExportFilename('2026-01-07', false, { mode: 'month', toDate: '2026-01-07' })).toBe('attendance-2026-01.xlsx');
+    expect(getExportFilename('2026-01-07', false, { mode: 'day', toDate: '2026-01-07' })).toBe('attendance-2026-01-07.xlsx');
+    expect(getExportFilename('2026-01-07', false, { mode: 'custom', fromDate: '2026-01-01', toDate: '2026-01-05' })).toBe('attendance-2026-01-01-to-2026-01-05.xlsx');
+  });
 });
