@@ -23,6 +23,7 @@ export function AttendancePage() {
 
   const [selectedDate, setSelectedDate] = useState(today);
   const [selectedOfficeId, setSelectedOfficeId] = useState<number>(0);
+  const [searchQuery, setSearchQuery] = useState('');
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [notice, setNotice] = useState<{ kind: 'info' | 'warn' | 'success'; text: string } | null>(null);
   const [loadingRemote, setLoadingRemote] = useState(false);
@@ -31,6 +32,7 @@ export function AttendancePage() {
   const [pickerTarget, setPickerTarget] = useState<Employee | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Employee | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState<{ codes: string[] } | null>(null);
+  const [resetConfirm, setResetConfirm] = useState<{ codes: string[] } | null>(null);
 
   const keyBufferRef = useRef<{ text: string; timer: ReturnType<typeof setTimeout> | null }>({
     text: '',
@@ -56,12 +58,7 @@ export function AttendancePage() {
     { from: null, to: null },
   );
 
-  // Pick first office automatically
-  useEffect(() => {
-    if (selectedOfficeId === 0 && offices.length > 0) {
-      setSelectedOfficeId(offices[0].id);
-    }
-  }, [offices, selectedOfficeId]);
+  // Office selector defaults to All offices (0)
 
   // Clamp date within allowed range [goLiveDate, today]
   useEffect(() => {
@@ -139,16 +136,35 @@ export function AttendancePage() {
 
   const activeHolidays = remoteHolidays ?? holidays;
 
+  const officeNameMap = useMemo(
+    () => new Map(offices.map((o) => [o.id, o.name])),
+    [offices],
+  );
+
   const eligibleEmployees = useMemo(() => {
-    if (!selectedOfficeId) return [];
     return employees
       .filter((e) => {
-        if (e.office_id !== selectedOfficeId) return false;
+        if (selectedOfficeId !== 0 && e.office_id !== selectedOfficeId) return false;
         const periods = periodsByEmp.get(e.employee_code) ?? [];
         return isEmployeeListedOnDate(e, periods, selectedDate);
       })
-      .sort((a, b) => a.sno - b.sno || a.employee_code.localeCompare(b.employee_code));
+      .sort(
+        (a, b) =>
+          a.office_id - b.office_id ||
+          a.sno - b.sno ||
+          a.employee_code.localeCompare(b.employee_code),
+      );
   }, [employees, selectedOfficeId, periodsByEmp, selectedDate]);
+
+  const filteredEmployees = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return eligibleEmployees;
+    return eligibleEmployees.filter((e) => {
+      const nameMatch = (e.name ?? '').toLowerCase().includes(q);
+      const snoMatch = String(e.sno).includes(q);
+      return nameMatch || snoMatch;
+    });
+  }, [eligibleEmployees, searchQuery]);
 
   const entryMap = useMemo(() => {
     const map = new Map<string, AttendanceEntry>();
@@ -162,13 +178,32 @@ export function AttendancePage() {
     return map;
   }, [isDateCached, remoteAttendance, localDayAttendance]);
 
-  const isHoliday = useMemo(() => {
-    if (!selectedOfficeId) return false;
-    return isHolidayForOffice(activeHolidays, selectedOfficeId, selectedDate);
-  }, [activeHolidays, selectedOfficeId, selectedDate]);
+  const isEmpHoliday = (emp: Employee): boolean =>
+    isHolidayForOffice(activeHolidays, emp.office_id, selectedDate);
+
+  const holidayOfficeNames = useMemo(() => {
+    const scopeOffices =
+      selectedOfficeId === 0
+        ? offices
+        : offices.filter((o) => o.id === selectedOfficeId);
+    return scopeOffices
+      .filter((o) => isHolidayForOffice(activeHolidays, o.id, selectedDate))
+      .map((o) => o.name);
+  }, [offices, selectedOfficeId, activeHolidays, selectedDate]);
+
+  const isAllScopeHoliday = useMemo(() => {
+    const scopeOffices =
+      selectedOfficeId === 0
+        ? offices
+        : offices.filter((o) => o.id === selectedOfficeId);
+    return scopeOffices.length > 0 && holidayOfficeNames.length === scopeOffices.length;
+  }, [offices, selectedOfficeId, holidayOfficeNames.length]);
 
   const selectedOfficeName = useMemo(
-    () => offices.find((o) => o.id === selectedOfficeId)?.name ?? '',
+    () =>
+      selectedOfficeId === 0
+        ? 'All offices'
+        : (offices.find((o) => o.id === selectedOfficeId)?.name ?? ''),
     [offices, selectedOfficeId],
   );
 
@@ -179,6 +214,13 @@ export function AttendancePage() {
     reason?: string,
   ) => {
     if (!user) return;
+    if (isEmpHoliday(emp)) {
+      setNotice({
+        kind: 'warn',
+        text: 'This date is a holiday. Revoke it in the Holidays tab to edit attendance.',
+      });
+      return;
+    }
     if (!isDateCached && !isOnline) {
       setNotice({ kind: 'warn', text: 'Connection needed to edit dates not cached on this device.' });
       return;
@@ -206,15 +248,16 @@ export function AttendancePage() {
       setNotice({ kind: 'warn', text: 'Connection needed to mark dates not cached on this device.' });
       return;
     }
-    if (isHoliday) {
-      setNotice({ kind: 'info', text: 'This date is a holiday. Nothing changed.' });
+    if (isAllScopeHoliday) {
+      setNotice({ kind: 'info', text: 'This date is a holiday. Revoke it in the Holidays tab first.' });
       return;
     }
     const eligibleCodes = eligibleEmployees
       .filter((emp) => {
+        if (isEmpHoliday(emp)) return false;
         const entry = entryMap.get(emp.employee_code);
         if (!entry) return true; // Not Marked
-        // Replace only system cutoff NA — NEVER user, holiday, or carry-forward (FR-003)
+        // Replace only system cutoff entries — NEVER user, holiday, or carry-forward (FR-003)
         return entry.source === 'system_cutoff';
       })
       .map((emp) => emp.employee_code);
@@ -224,6 +267,46 @@ export function AttendancePage() {
       return;
     }
     setBulkConfirm({ codes: eligibleCodes });
+  };
+
+  const handleResetClick = () => {
+    setNotice(null);
+    if (!isDateCached && !isOnline) {
+      setNotice({ kind: 'warn', text: 'Connection needed to reset dates not cached on this device.' });
+      return;
+    }
+    if (isAllScopeHoliday) {
+      setNotice({ kind: 'info', text: 'This date is a holiday. Revoke it in the Holidays tab first.' });
+      return;
+    }
+    // Reset only explicit USER entries; NEVER touch auto-carry-forward or holiday entries
+    const codesToReset = eligibleEmployees
+      .filter((emp) => {
+        if (isEmpHoliday(emp)) return false;
+        const entry = entryMap.get(emp.employee_code);
+        return entry?.source === 'user';
+      })
+      .map((emp) => emp.employee_code);
+
+    if (codesToReset.length === 0) {
+      setNotice({ kind: 'info', text: 'No manually marked entries to reset (auto-carry entries are preserved).' });
+      return;
+    }
+    setResetConfirm({ codes: codesToReset });
+  };
+
+  const confirmReset = async () => {
+    if (!user || !resetConfirm) return;
+    const targets = eligibleEmployees.filter((e) => resetConfirm.codes.includes(e.employee_code));
+    for (const emp of targets) {
+      await applyEdit(emp, 'clear', undefined, 'Reset attendance');
+    }
+    const count = targets.length;
+    setResetConfirm(null);
+    setNotice({
+      kind: 'success',
+      text: `Reset ${count} employee(s) to default (auto-carry entries preserved)${isOnline ? '.' : ' (saved offline, pending sync).'}`,
+    });
   };
 
   const confirmMarkAllPresent = async () => {
@@ -243,23 +326,25 @@ export function AttendancePage() {
 
   // Keep focused row within bounds
   useEffect(() => {
-    if (focusedIndex >= eligibleEmployees.length && eligibleEmployees.length > 0) {
-      setFocusedIndex(eligibleEmployees.length - 1);
+    if (focusedIndex >= filteredEmployees.length && filteredEmployees.length > 0) {
+      setFocusedIndex(filteredEmployees.length - 1);
+    } else if (filteredEmployees.length === 0 && focusedIndex !== 0) {
+      setFocusedIndex(0);
     }
-  }, [eligibleEmployees.length, focusedIndex]);
+  }, [filteredEmployees.length, focusedIndex]);
 
   // PC keyboard shortcuts (ui-state.md, NFR-001, NFR-005)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (pickerTarget || historyTarget || bulkConfirm) return;
+      if (pickerTarget || historyTarget || bulkConfirm || resetConfirm) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (eligibleEmployees.length === 0) return;
+      if (filteredEmployees.length === 0) return;
 
       const key = e.key;
       if (key === 'ArrowDown' || key.toLowerCase() === 'j') {
         e.preventDefault();
-        setFocusedIndex((i) => Math.min(eligibleEmployees.length - 1, i + 1));
+        setFocusedIndex((i) => Math.min(filteredEmployees.length - 1, i + 1));
         return;
       }
       if (key === 'ArrowUp' || key.toLowerCase() === 'k') {
@@ -269,17 +354,23 @@ export function AttendancePage() {
       }
       if (key === 'Enter' || key === ' ') {
         e.preventDefault();
-        setPickerTarget(eligibleEmployees[focusedIndex]);
+        const target = filteredEmployees[focusedIndex];
+        if (target && !isEmpHoliday(target)) {
+          setPickerTarget(target);
+        }
         return;
       }
       if (key.toLowerCase() === 'h') {
         e.preventDefault();
-        setHistoryTarget(eligibleEmployees[focusedIndex]);
+        setHistoryTarget(filteredEmployees[focusedIndex]);
         return;
       }
       if (key === 'Backspace' || key === 'Delete') {
         e.preventDefault();
-        void applyEdit(eligibleEmployees[focusedIndex], 'clear');
+        const target = filteredEmployees[focusedIndex];
+        if (target && !isEmpHoliday(target)) {
+          void applyEdit(target, 'clear');
+        }
         return;
       }
 
@@ -296,17 +387,19 @@ export function AttendancePage() {
             (s) => s.code !== exact.code && s.code.startsWith(buf.text),
           );
           if (!hasLonger) {
-            const target = eligibleEmployees[focusedIndex];
-            void applyEdit(target, 'set', exact.code);
-            setFocusedIndex((i) => Math.min(eligibleEmployees.length - 1, i + 1));
+            const target = filteredEmployees[focusedIndex];
+            if (target && !isEmpHoliday(target)) {
+              void applyEdit(target, 'set', exact.code);
+              setFocusedIndex((i) => Math.min(filteredEmployees.length - 1, i + 1));
+            }
             buf.text = '';
             return;
           }
           buf.timer = setTimeout(() => {
-            const target = eligibleEmployees[focusedIndex];
-            if (target) {
+            const target = filteredEmployees[focusedIndex];
+            if (target && !isEmpHoliday(target)) {
               void applyEdit(target, 'set', exact.code);
-              setFocusedIndex((i) => Math.min(eligibleEmployees.length - 1, i + 1));
+              setFocusedIndex((i) => Math.min(filteredEmployees.length - 1, i + 1));
             }
             buf.text = '';
           }, 320);
@@ -329,7 +422,7 @@ export function AttendancePage() {
     let present = 0;
     for (const emp of eligibleEmployees) {
       const entry = entryMap.get(emp.employee_code);
-      const eff = entry?.status_code ?? (isHoliday ? 'HOLIDAY' : '');
+      const eff = entry?.status_code ?? (isHolidayForOffice(activeHolidays, emp.office_id, selectedDate) ? 'HOLIDAY' : '');
       if (!eff) unmarked++;
       else {
         marked++;
@@ -337,12 +430,12 @@ export function AttendancePage() {
       }
     }
     return { total: eligibleEmployees.length, marked, unmarked, present };
-  }, [eligibleEmployees, entryMap, isHoliday]);
+  }, [eligibleEmployees, entryMap, activeHolidays, selectedDate]);
 
   const getChipClass = (statusCode: string, isCarryForward: boolean): string => {
     if (!statusCode) return 'status-chip is-empty';
     if (statusCode === 'HOLIDAY') return 'status-chip is-holiday';
-    // Distinct color highlight for auto-carried-forward EL, ML, UEL, NA (no extra label per ui-state.md)
+    // Distinct color highlight for auto-carried-forward EL, ML, UEL, MAL, D, TR, NA (no extra label per ui-state.md)
     if (isCarryForward) return 'status-chip is-carry';
     if (statusCode === 'P') return 'status-chip is-present';
     if (statusCode === 'NA') return 'status-chip is-na';
@@ -353,14 +446,24 @@ export function AttendancePage() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Attendance</h1>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={handleMarkAllPresentClick}
-          disabled={eligibleEmployees.length === 0 || (!isDateCached && !isOnline)}
-        >
-          Mark All Present
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleResetClick}
+            disabled={eligibleEmployees.length === 0 || isAllScopeHoliday || (!isDateCached && !isOnline)}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleMarkAllPresentClick}
+            disabled={eligibleEmployees.length === 0 || isAllScopeHoliday || (!isDateCached && !isOnline)}
+          >
+            Mark All Present
+          </button>
+        </div>
       </div>
 
       <div className="card">
@@ -393,6 +496,7 @@ export function AttendancePage() {
                 setFocusedIndex(0);
               }}
             >
+              <option value={0}>All offices</option>
               {offices.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -400,9 +504,40 @@ export function AttendancePage() {
               ))}
             </select>
           </div>
+          <div className="field">
+            <label htmlFor="att-search">Search (Name or S.No)</label>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                id="att-search"
+                type="search"
+                className="input"
+                placeholder="Search by name or S.No…"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setFocusedIndex(0);
+                }}
+                style={{ flex: 1 }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFocusedIndex(0);
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
         </div>
         <div className="shortcut-hint">
-          Keyboard: ↑/↓ or J/K move · Type status code (P, CL, EL, ML…) mark & advance · Enter open picker · Backspace Clear · H history
+          {searchQuery.trim()
+            ? `Showing ${filteredEmployees.length} of ${eligibleEmployees.length} employees · Mark All Present applies to the full office.`
+            : 'Keyboard: ↑/↓ or J/K move · Type status code (P, CL, EL, ML…) mark & advance · Enter open picker · Backspace Clear · H history'}
         </div>
       </div>
 
@@ -415,9 +550,9 @@ export function AttendancePage() {
         </div>
       )}
 
-      {isHoliday && (
+      {holidayOfficeNames.length > 0 && (
         <div className="banner banner-info" role="status">
-          Holiday for {selectedOfficeName} on {selectedDate}. Eligible employees default to HOLIDAY unless individually changed.
+          Holiday for {isAllScopeHoliday ? selectedOfficeName : holidayOfficeNames.join(', ')} on {selectedDate}. Attendance is locked — revoke the holiday in the Holidays tab to edit.
         </div>
       )}
 
@@ -440,11 +575,16 @@ export function AttendancePage() {
         <div className="card empty-state">No employees in this office</div>
       )}
 
-      {!loadingRemote && (isDateCached || isOnline) && eligibleEmployees.length > 0 && (
+      {!loadingRemote && (isDateCached || isOnline) && eligibleEmployees.length > 0 && filteredEmployees.length === 0 && (
+        <div className="card empty-state">No matching employees</div>
+      )}
+
+      {!loadingRemote && (isDateCached || isOnline) && filteredEmployees.length > 0 && (
         <div className="emp-list" role="list">
-          {eligibleEmployees.map((emp, idx) => {
+          {filteredEmployees.map((emp, idx) => {
             const entry = entryMap.get(emp.employee_code);
-            const effStatus = entry?.status_code ?? (isHoliday ? 'HOLIDAY' : '');
+            const empIsHoliday = isEmpHoliday(emp);
+            const effStatus = entry?.status_code ?? (empIsHoliday ? 'HOLIDAY' : '');
             const isCarry = entry?.source === 'system_carry_forward';
             const isFocused = idx === focusedIndex;
 
@@ -457,23 +597,28 @@ export function AttendancePage() {
               >
                 <div className="emp-info">
                   <div className="emp-name">
-                    {emp.sno}. {emp.name ?? emp.employee_code}
+                    {emp.sno}. {emp.name ?? '—'}
                   </div>
                   <div className="emp-meta">
-                    {emp.employee_code} · {emp.designation}
+                    {selectedOfficeId === 0 ? `${officeNameMap.get(emp.office_id) ?? ''} · ` : ''}
+                    {emp.designation}
                     {entry?.set_by_username ? ` · ${entry.set_by_username}` : ''}
                     {entry?.source === 'system_cutoff' ? ' · System' : ''}
+                    {empIsHoliday ? ' · Locked (Holiday)' : ''}
                   </div>
                 </div>
                 <div className="emp-actions">
                   <button
                     type="button"
                     className={getChipClass(effStatus, isCarry)}
+                    disabled={empIsHoliday}
+                    title={empIsHoliday ? 'Holiday — revoke in Holidays tab to edit' : undefined}
                     onClick={() => {
+                      if (empIsHoliday) return;
                       setFocusedIndex(idx);
                       setPickerTarget(emp);
                     }}
-                    aria-label={`${emp.name ?? emp.employee_code}: ${effStatus || 'Not Marked'}. Click to change.`}
+                    aria-label={`${emp.name ?? 'Employee'}: ${effStatus || 'Not Marked'}${empIsHoliday ? ' (locked on holiday)' : '. Click to change.'}`}
                   >
                     {effStatus || 'Mark'}
                   </button>
@@ -484,7 +629,7 @@ export function AttendancePage() {
                       setFocusedIndex(idx);
                       setHistoryTarget(emp);
                     }}
-                    aria-label={`View history for ${emp.name ?? emp.employee_code}`}
+                    aria-label={`View history for ${emp.name ?? 'Employee'}`}
                   >
                     History
                   </button>
@@ -497,11 +642,11 @@ export function AttendancePage() {
 
       {pickerTarget && (
         <StatusPicker
-          employeeLabel={`${pickerTarget.name ?? pickerTarget.employee_code} (${pickerTarget.employee_code})`}
+          employeeLabel={pickerTarget.name ?? 'Employee'}
           workDate={selectedDate}
           currentStatus={
             entryMap.get(pickerTarget.employee_code)?.status_code ??
-            (isHoliday ? 'HOLIDAY' : null)
+            (isEmpHoliday(pickerTarget) ? 'HOLIDAY' : null)
           }
           selectableStatuses={selectableStatuses}
           onSelect={(code, reason) => void applyEdit(pickerTarget, 'set', code, reason)}
@@ -513,7 +658,7 @@ export function AttendancePage() {
       {historyTarget && (
         <HistoryDrawer
           employeeCode={historyTarget.employee_code}
-          employeeName={historyTarget.name ?? historyTarget.employee_code}
+          employeeName={historyTarget.name ?? 'Employee'}
           workDate={selectedDate}
           onClose={() => setHistoryTarget(null)}
         />
@@ -546,7 +691,38 @@ export function AttendancePage() {
             Office: <strong>{selectedOfficeName}</strong> · Date: <strong>{selectedDate}</strong>
           </p>
           <p className="muted">
-            Existing USER entries, HOLIDAY entries, and auto-carried-forward EL/ML/UEL/NA entries will not be changed.
+            Existing USER entries, HOLIDAY entries, and auto-carried-forward EL/ML/UEL/MAL/D/TR/NA entries will not be changed.
+          </p>
+        </Modal>
+      )}
+
+      {resetConfirm && (
+        <Modal
+          title="Confirm Reset Attendance"
+          onClose={() => setResetConfirm(null)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setResetConfirm(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => void confirmReset()}
+              >
+                Confirm Reset ({resetConfirm.codes.length})
+              </button>
+            </>
+          }
+        >
+          <p>
+            Reset <strong>{resetConfirm.codes.length}</strong> manually marked employee entry(ies) back to default?
+          </p>
+          <p className="muted">
+            Office: <strong>{selectedOfficeName}</strong> · Date: <strong>{selectedDate}</strong>
+          </p>
+          <p className="muted">
+            Auto-carried-forward EL/ML/UEL/MAL/D/TR/NA entries and HOLIDAY entries will not be affected. History is preserved.
           </p>
         </Modal>
       )}
