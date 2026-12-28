@@ -52,23 +52,23 @@ describe('4-sheet Excel export (FR-008)', () => {
 
     const ws1 = wb.Sheets['Attendance History'];
     const s1 = XLSX.utils.sheet_to_json<string[]>(ws1, { header: 1 });
-    expect(s1[0].slice(0, 7)).toEqual(['S.No', 'Employee Code', 'Name', 'Designation', 'Office', '01-Jan-2026', '02-Jan-2026']);
+    expect(s1[0].slice(0, 6)).toEqual(['S.No', 'Name', 'Designation', 'Office', '01-Jan-2026', '02-Jan-2026']);
     // E1 on Sat 03-Jan = HOLIDAY
-    expect(s1[1][7]).toBe('HOLIDAY');
+    expect(s1[1][6]).toBe('HOLIDAY');
     // E2 deactivated on 05-Jan shows "-"
-    expect(s1[2][9]).toBe('-');
-    // Vacant block appears after empty row
+    expect(s1[2][8]).toBe('-');
+    // Vacant block appears after empty row (no employee code)
     expect(s1[5][0]).toBe('Vacant Posts');
-    expect(s1[6][1]).toBe('VAC-1');
+    expect(s1[6][1]).toBe('Vacant');
 
     const ws2 = wb.Sheets['Summary Totals'];
     // E1 P cell has live COUNTIF formula and cached value 1
-    expect(ws2['F2'].f).toContain('COUNTIF');
-    expect(ws2['F2'].v).toBe(1);
-    // E1 CL = 1 -> Working Days Marked = 2 (col K: F=P, G=CL, H=EL, I=NA, J=HOLIDAY, K=WDM)
-    expect(ws2['K2'].v).toBe(2);
+    expect(ws2['E2'].f).toContain('COUNTIF');
+    expect(ws2['E2'].v).toBe(1);
+    // E1 CL = 1 -> Working Days Marked = 2 (col J: E=P, F=CL, G=EL, H=NA, I=HOLIDAY, J=WDM)
+    expect(ws2['J2'].v).toBe(2);
     // Totals row (row 5): 3 employees (excluding Vacant)
-    expect(ws2['B5'].v).toBe(3);
+    expect(ws2['B5'].v).toBe('3 employees');
 
     const wsDay = wb.Sheets['Day Summary'];
     const sDay = XLSX.utils.sheet_to_json<(string | number)[]>(wsDay, { header: 1 });
@@ -82,8 +82,8 @@ describe('4-sheet Excel export (FR-008)', () => {
       ['(blank)', 'Not Marked', 2],
       ['TOTAL', 'Total (listed employees)', 2],
     ]);
-    expect(wsDay['C4'].f).toBe("COUNTIF('Attendance History'!$L$2:$L$4,\"P\")");
-    expect(wsDay['C8'].f).toBe("COUNTBLANK('Attendance History'!$L$2:$L$4)");
+    expect(wsDay['C4'].f).toBe("COUNTIF('Attendance History'!$K$2:$K$4,\"P\")");
+    expect(wsDay['C8'].f).toBe("COUNTBLANK('Attendance History'!$K$2:$K$4)");
     expect(wsDay['C9'].f).toBe('SUM(C4:C8)');
 
     const ws3 = wb.Sheets['Status Reference'];

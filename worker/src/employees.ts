@@ -35,15 +35,12 @@ employeeRoutes.post('/', async (c) => {
     return jsonError(c, 400, ERROR_CODES.VALIDATION_ERROR, 'Invalid request body.');
   }
 
-  const employeeCode = typeof body.employeeCode === 'string' ? body.employeeCode.trim() : '';
+  const rawCode = typeof body.employeeCode === 'string' ? body.employeeCode.trim() : '';
   const nameRaw = typeof body.name === 'string' ? body.name.trim() : '';
   const designation = typeof body.designation === 'string' ? body.designation.trim() : '';
   const officeId = Number(body.officeId);
   const status = normalizeStatus(typeof body.status === 'string' ? body.status : 'Active');
 
-  if (!employeeCode) {
-    return jsonError(c, 400, ERROR_CODES.VALIDATION_ERROR, 'Employee Code is required.');
-  }
   if (!designation) {
     return jsonError(c, 400, ERROR_CODES.VALIDATION_ERROR, 'Designation is required.');
   }
@@ -53,6 +50,9 @@ employeeRoutes.post('/', async (c) => {
   if (!nameRaw && status !== 'Vacant') {
     return jsonError(c, 400, ERROR_CODES.VALIDATION_ERROR, 'Name is required.');
   }
+  const employeeCode =
+    rawCode ||
+    `${status === 'Vacant' ? 'VAC' : 'EMP'}-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
   if (!Number.isInteger(officeId) || officeId < 1) {
     return jsonError(c, 400, ERROR_CODES.VALIDATION_ERROR, 'Please select a valid office.');
   }
@@ -113,7 +113,7 @@ employeeRoutes.patch('/:code', async (c) => {
   const code = c.req.param('code').trim();
   const existing = await getEmployeeByCode(c.env.DB, code);
   if (!existing) {
-    return jsonError(c, 404, ERROR_CODES.NOT_FOUND, `Employee "${code}" was not found.`);
+    return jsonError(c, 404, ERROR_CODES.NOT_FOUND, 'Employee was not found.');
   }
 
   let body: {

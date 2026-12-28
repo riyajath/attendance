@@ -196,7 +196,6 @@ export function EmployeesPage() {
                 <thead>
                   <tr>
                     <th>S.No</th>
-                    <th>Code</th>
                     <th>Name</th>
                     <th>Designation</th>
                     <th>Status</th>
@@ -210,9 +209,6 @@ export function EmployeesPage() {
                     return (
                       <tr key={emp.employee_code}>
                         <td>{emp.sno}</td>
-                        <td>
-                          <strong>{emp.employee_code}</strong>
-                        </td>
                         <td>{emp.name ?? (emp.status === 'Vacant' ? 'Vacant post' : '—')}</td>
                         <td>{emp.designation}</td>
                         <td>
@@ -284,7 +280,6 @@ function AddEmployeeModal({
   onClose: () => void;
   onSaved: (msg: string) => Promise<void>;
 }) {
-  const [employeeCode, setEmployeeCode] = useState('');
   const [name, setName] = useState('');
   const [designation, setDesignation] = useState('');
   const [officeId, setOfficeId] = useState(offices[0]?.id ?? 0);
@@ -301,7 +296,6 @@ function AddEmployeeModal({
       await apiFetch('/api/employees', {
         method: 'POST',
         body: JSON.stringify({
-          employeeCode: employeeCode.trim(),
           name: name.trim(),
           designation: designation.trim(),
           officeId,
@@ -309,7 +303,7 @@ function AddEmployeeModal({
           startDate,
         }),
       });
-      await onSaved(`Added ${employeeCode.trim()}.`);
+      await onSaved(`Added ${name.trim() || 'vacant post'}.`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to add employee.');
     } finally {
@@ -321,17 +315,6 @@ function AddEmployeeModal({
     <Modal title="Add Employee / Vacant Post" onClose={onClose}>
       {error && <div className="banner banner-danger">{error}</div>}
       <form onSubmit={(e) => void handleSubmit(e)}>
-        <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor="add-code">Employee Code</label>
-          <input
-            id="add-code"
-            className="input"
-            value={employeeCode}
-            onChange={(e) => setEmployeeCode(e.target.value)}
-            placeholder="e.g. EMP-101 or VAC-001"
-            required
-          />
-        </div>
         <div className="field" style={{ marginBottom: 10 }}>
           <label htmlFor="add-status">Status</label>
           <select
@@ -450,7 +433,7 @@ function EditEmployeeModal({
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
-      await onSaved(`Updated ${employee.employee_code}.`);
+      await onSaved(`Updated ${name.trim() || 'vacant post'}.`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to update employee.');
     } finally {
@@ -459,9 +442,9 @@ function EditEmployeeModal({
   };
 
   return (
-    <Modal title={`Edit ${employee.employee_code}`} onClose={onClose}>
+    <Modal title={`Edit ${employee.name ?? 'Vacant post'}`} onClose={onClose}>
       <p className="muted" style={{ marginTop: 0 }}>
-        Employee Code cannot be changed. Records are never deleted.
+        Records are never deleted.
       </p>
       {error && <div className="banner banner-danger">{error}</div>}
       <form onSubmit={(e) => void handleSubmit(e)}>

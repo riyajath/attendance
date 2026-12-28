@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
-import { formatDateDisplay, isWeekend, listDatesInRange } from './date';
-import { isDateListedInPeriods, isDeclaredHoliday } from './eligibility';
+import { formatDateDisplay, listDatesInRange } from './date';
+import { isDateListedInPeriods, isHolidayForOffice } from './eligibility';
 import type {
   AttendanceEntry,
   Employee,
@@ -92,7 +92,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
   const s1HeaderRowIndex = s1Rows.length; // 0-based
   const s1Header = [
     'S.No',
-    'Employee Code',
     'Name',
     'Designation',
     'Office',
@@ -106,7 +105,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
     const periods = periodsByEmp.get(emp.employee_code) ?? [];
     const row: (string | number)[] = [
       emp.sno,
-      emp.employee_code,
       emp.name ?? '',
       emp.designation,
       officeMap.get(emp.office_id) ?? '',
@@ -119,7 +117,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
       const recorded = attendanceMap.get(`${emp.employee_code}||${d}`);
       if (recorded) {
         row.push(recorded);
-      } else if (isWeekend(d) || isDeclaredHoliday(holidays, emp.office_id, d)) {
+      } else if (isHolidayForOffice(holidays, emp.office_id, d)) {
         row.push('HOLIDAY');
       } else {
         row.push('');
@@ -135,7 +133,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
     for (const post of vacantPosts) {
       s1Rows.push([
         post.sno,
-        post.employee_code,
         post.name ?? 'Vacant',
         post.designation,
         officeMap.get(post.office_id) ?? '',
@@ -146,7 +143,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
   const ws1 = XLSX.utils.aoa_to_sheet(s1Rows);
   ws1['!cols'] = [
     { wch: 7 },
-    { wch: 15 },
     { wch: 24 },
     { wch: 20 },
     { wch: 18 },
@@ -162,11 +158,10 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
     'HOLIDAY',
   ];
 
-  const firstDateCol = dates.length > 0 ? colIndexToLetter(5) : null;
-  const lastDateCol = dates.length > 0 ? colIndexToLetter(5 + dates.length - 1) : null;
+  const firstDateCol = dates.length > 0 ? colIndexToLetter(4) : null;
+  const lastDateCol = dates.length > 0 ? colIndexToLetter(4 + dates.length - 1) : null;
   const s2Header = [
     'S.No',
-    'Employee Code',
     'Name',
     'Designation',
     'Office',
@@ -179,7 +174,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
     const emp = nonVacantEmployees[i];
     const row: (string | number | null)[] = [
       emp.sno,
-      emp.employee_code,
       emp.name ?? '',
       emp.designation,
       officeMap.get(emp.office_id) ?? '',
@@ -194,7 +188,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
   const totalsRowIndex0 = 1 + nonVacantEmployees.length;
   const totalsRow: (string | number)[] = [
     'TOTAL',
-    nonVacantEmployees.length,
     `${nonVacantEmployees.length} employees`,
     '',
     '',
@@ -207,7 +200,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
 
   // Inject live COUNTIF / SUM formulas + cached numeric values
   const holidayIdx = summaryStatuses.indexOf('HOLIDAY');
-  const workingDaysColIdx = 5 + summaryStatuses.length;
+  const workingDaysColIdx = 4 + summaryStatuses.length;
   const colTotals = new Array<number>(summaryStatuses.length).fill(0);
   let grandWorkingDays = 0;
 
@@ -222,7 +215,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
     for (const d of dates) {
       if (!isDateListedInPeriods(periods, d)) continue;
       let code = attendanceMap.get(`${emp.employee_code}||${d}`);
-      if (!code && (isWeekend(d) || isDeclaredHoliday(holidays, emp.office_id, d))) {
+      if (!code && isHolidayForOffice(holidays, emp.office_id, d)) {
         code = 'HOLIDAY';
       }
       if (!code) continue;
@@ -236,7 +229,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
       const code = summaryStatuses[s];
       const val = counts.get(code) ?? 0;
       colTotals[s] += val;
-      const cellRef = XLSX.utils.encode_cell({ r: i + 1, c: 5 + s });
+      const cellRef = XLSX.utils.encode_cell({ r: i + 1, c: 4 + s });
       if (firstDateCol && lastDateCol) {
         const range = `'Attendance History'!$${firstDateCol}$${s1Row}:$${lastDateCol}$${s1Row}`;
         ws2[cellRef] = { t: 'n', f: `COUNTIF(${range},"${code}")`, v: val };
@@ -247,8 +240,8 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
 
     grandWorkingDays += wdm;
     const wdmRef = XLSX.utils.encode_cell({ r: i + 1, c: workingDaysColIdx });
-    const firstNonHolidayCol = colIndexToLetter(5);
-    const lastNonHolidayCol = colIndexToLetter(5 + holidayIdx - 1);
+    const firstNonHolidayCol = colIndexToLetter(4);
+    const lastNonHolidayCol = colIndexToLetter(4 + holidayIdx - 1);
     if (holidayIdx > 0) {
       ws2[wdmRef] = {
         t: 'n',
@@ -261,7 +254,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
   }
 
   for (let s = 0; s < summaryStatuses.length + 1; s++) {
-    const colIdx = 5 + s;
+    const colIdx = 4 + s;
     const colLetter = colIndexToLetter(colIdx);
     const cellRef = XLSX.utils.encode_cell({ r: totalsRowIndex0, c: colIdx });
     const v = s < summaryStatuses.length ? colTotals[s] : grandWorkingDays;
@@ -278,7 +271,6 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
 
   ws2['!cols'] = [
     { wch: 7 },
-    { wch: 15 },
     { wch: 24 },
     { wch: 20 },
     { wch: 18 },
@@ -292,10 +284,12 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
 
   const dayStatuses = summaryStatuses.filter((code) => code !== 'HOLIDAY');
   const holidayOfficeNames = offices
-    .filter((o) => isDeclaredHoliday(holidays, o.id, toDate))
+    .filter((o) => isHolidayForOffice(holidays, o.id, toDate))
     .map((o) => o.name);
   const isAllHoliday =
-    isWeekend(toDate) || (offices.length > 0 && holidayOfficeNames.length === offices.length);
+    offices.length > 0
+      ? holidayOfficeNames.length === offices.length
+      : isHolidayForOffice(holidays, 0, toDate);
   const dayHolidayMessage = isAllHoliday
     ? 'Today is Holiday!'
     : holidayOfficeNames.length > 0
@@ -312,7 +306,7 @@ export function buildAttendanceWorkbook(input: ExportWorkbookInput): XLSX.WorkBo
       if (recorded !== 'HOLIDAY') {
         dayCounts.set(recorded, (dayCounts.get(recorded) ?? 0) + 1);
       }
-    } else if (!isWeekend(toDate) && !isDeclaredHoliday(holidays, emp.office_id, toDate)) {
+    } else if (!isHolidayForOffice(holidays, emp.office_id, toDate)) {
       dayNotMarked++;
     }
   }

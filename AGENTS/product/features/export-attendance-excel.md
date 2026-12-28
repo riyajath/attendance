@@ -17,11 +17,11 @@ A `USER` selects **Export** to download a single 4-sheet workbook containing the
 ## Workbook Structure
 - **File names:** Full export `attendance-history-YYYY-MM-DD.xlsx`; offline `PARTIAL` export `attendance-history-YYYY-MM-DD-PARTIAL.xlsx` (local export date).
 - **Sheet 1 — `Attendance History`:**
-  - Columns: `S.No`, `Employee Code`, `Name`, `Designation`, `Office`, followed by one column per calendar date formatted `DD-MMM-YYYY` from the go-live date to today.
+  - Columns: `S.No`, `Name`, `Designation`, `Office`, followed by one column per calendar date formatted `DD-MMM-YYYY` from the go-live date to today. *(Employee Code hidden per owner request.)*
   - Cells contain the status code or `HOLIDAY`. `Not Marked` is blank. Dates when the employee was not listed show `"-"`.
   - Vacant posts appear in a separate block below employees, with no date values.
 - **Sheet 2 — `Summary Totals`:**
-  - Same five leading columns (`S.No`, `Employee Code`, `Name`, `Designation`, `Office`).
+  - Same four leading columns (`S.No`, `Name`, `Designation`, `Office`).
   - One formula column (`COUNTIF`) per status code and `HOLIDAY`.
   - `Working Days Marked` column — defined in [mark-attendance.md](mark-attendance.md#working-days-marked-derived-metric).
   - Final row with column totals and total number of employees, excluding vacant posts.

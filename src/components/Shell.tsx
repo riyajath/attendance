@@ -39,6 +39,8 @@ export function Shell() {
     [user?.id],
     [],
   );
+  const employees = useLiveQuery(() => db.employees.toArray(), [], []);
+  const employeeNameMap = new Map(employees.map((e) => [e.employee_code, e.name ?? 'Employee']));
 
   const pendingCount = pendingRows.length;
   const hasStalePending = pendingRows.some(
@@ -238,7 +240,7 @@ export function Shell() {
             {rejectedRows.map((r) => (
               <div className="history-item" key={r.client_mutation_id}>
                 <div>
-                  <strong>{r.employee_code}</strong> · {r.work_date}
+                  <strong>{employeeNameMap.get(r.employee_code) ?? 'Employee'}</strong> · {r.work_date}
                   {r.status_code ? ` · ${r.status_code}` : ''}
                 </div>
                 <div style={{ color: 'var(--danger-ink)', marginTop: 2 }}>

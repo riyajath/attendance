@@ -58,7 +58,7 @@ export function HistoryDrawer({
   return (
     <Modal title={`History — ${employeeName}`} onClose={onClose}>
       <p className="muted" style={{ marginTop: 0 }}>
-        {employeeCode} · {workDate}
+        {workDate}
       </p>
 
       {loading && <p>Loading history…</p>}
