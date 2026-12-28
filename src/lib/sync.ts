@@ -168,7 +168,7 @@ export async function queueAttendanceEdit(params: {
 
 /**
  * Queues Mark All Present for eligible employees in an office/date (FR-003).
- * Skips USER entries, HOLIDAY, and auto-carried-forward EL/ML/UEL/NA.
+ * Skips USER entries, HOLIDAY, and auto-carried-forward EL/ML/UEL/MAL/D/TR/NA.
  */
 export async function queueMarkAllPresent(params: {
   userId: number;
@@ -395,7 +395,7 @@ export async function flushPendingQueue(userId: number): Promise<SyncFlushResult
 }
 
 /**
- * Ensures auto-carried-forward EL, ML, UEL, NA rows are pre-filled locally on offline
+ * Ensures auto-carried-forward EL, ML, UEL, MAL, D, TR, NA rows are pre-filled locally on offline
  * day rollover before the device's first sync of the day (FR-002, data-model.md).
  */
 export async function ensureLocalCarryForward(workDate: string): Promise<void> {

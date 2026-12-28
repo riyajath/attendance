@@ -25,7 +25,7 @@ export const SYNC_BACKOFF_MS = [
   15 * 60_000,
 ] as const;
 
-export const CARRY_FORWARD_CODES = new Set(['EL', 'ML', 'UEL', 'NA']);
+export const CARRY_FORWARD_CODES = new Set(['EL', 'ML', 'UEL', 'MAL', 'D', 'TR', 'NA']);
 
 export const NON_WORKING_DAY_STATUSES = new Set(['HOLIDAY', '']);
 

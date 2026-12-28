@@ -22,14 +22,14 @@ A `USER` sets one status for one eligible employee on one date. Each change save
 - **Changing a holiday:** A `USER` can change a `HOLIDAY` entry (e.g., when someone works that day); `HOLIDAY` stays in history.
 - **Offline:** Changes made without a connection are saved on the device and queued ([offline-use-and-sync.md](offline-use-and-sync.md)).
 
-## Auto Carry-Forward (`EL`, `ML`, `UEL`, `NA`)
-When an employee's status on the last working day is **`EL`**, **`ML`**, **`UEL`**, or **`NA`**, that status **automatically pre-fills** on subsequent working days unless explicitly changed by a `USER`:
+## Auto Carry-Forward (`EL`, `ML`, `UEL`, `MAL`, `D`, `TR`, `NA`)
+When an employee's status on the last working day is **`EL`**, **`ML`**, **`UEL`**, **`MAL`**, **`D`**, **`TR`**, or **`NA`**, that status **automatically pre-fills** on subsequent working days unless explicitly changed by a `USER`:
 - **Working days only:** `HOLIDAY` (Saturdays, Sundays, and declared holidays) takes precedence and stays `HOLIDAY`. Carry-forward skips holidays and resumes on the next working day from the last working day's status.
 - **Timing:** Applies at **`00:00` (12:00 AM) local time**, when today's attendance resets for the new working day.
 - **Pre-filled until changed:** The employee's entry is pre-filled with the carried-forward status until a `USER` explicitly changes it.
-- **Stopping carry-forward:** Marking any status other than `EL`, `ML`, `UEL`, or `NA` stops carry-forward for subsequent unedited working days (never overwriting explicit `USER` edits on later dates). Carry-forward also stops on/after an employee's deactivation date.
+- **Stopping carry-forward:** Marking any status other than `EL`, `ML`, `UEL`, `MAL`, `D`, `TR`, or `NA` stops carry-forward for subsequent unedited working days (never overwriting explicit `USER` edits on later dates). Carry-forward also stops on/after an employee's deactivation date.
 - **`Mark All Present`:** Skips auto-carried-forward entries ([mark-all-present.md](mark-all-present.md)).
-- **`Clear`:** Undoing an explicit `USER` edit returns the day to its system default (`HOLIDAY`, the carried-forward status if the last working day was `EL`/`ML`/`UEL`/`NA`, `NA` for today after cutoff, or `Not Marked`), while keeping the cleared value in history.
+- **`Clear`:** Undoing an explicit `USER` edit returns the day to its system default (`HOLIDAY`, the carried-forward status if the last working day was `EL`/`ML`/`UEL`/`MAL`/`D`/`TR`/`NA`, `P` for today after cutoff, or `Not Marked`), while keeping the cleared value in history.
 
 ## Status Codes (Canonical List)
 
@@ -42,13 +42,13 @@ When an employee's status on the last working day is **`EL`**, **`ML`**, **`UEL`
 | Restricted Holiday | `RH` | No |
 | Un-earned Leave | `UEL` | Yes |
 | Compensate Holiday | `CH` | No |
-| Maternity Leave | `MAL` | No |
+| Maternity Leave | `MAL` | Yes |
 | Permission | `PER` | No |
 | Special Permission | `SP` | No |
-| Deputation | `D` | No |
+| Deputation | `D` | Yes |
 | Other Duty | `O` | No |
 | Camp | `C` | No |
-| Training | `TR` | No |
+| Training | `TR` | Yes |
 | Not Attended | `NA` | Yes |
 
 Non-selectable statuses and markers:
